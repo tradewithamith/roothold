@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ROOTHOLD — The Burrow Empire</title>
+<meta name="description" content="Build your ant kingdom. Buy defenses, walls and traps from the shop, grow the nest to Level 100 and hold off raiders that attack from every side.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2213%22 fill=%22%23f4b43e%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script>(function(){function f(){var s=Math.min(innerWidth/1280,innerHeight/720);var d=document.documentElement.style;d.setProperty('--s',s);d.setProperty('--lw',innerWidth/s);d.setProperty('--lh',innerHeight/s);}f();addEventListener('resize',f);})();</script>
+<link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" href="assets/home/loading.webp">
+<link rel="preload" as="image" href="assets/home/bg.webp">
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+</head>
+<body data-build="crazygames">
+<div id="viewport">
+  <div id="stage">
+    <canvas id="game3d" aria-label="Roothold 3D game field"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="fx-hurt" class="ui"></div>
+    <div id="fx-flash" class="ui"></div>
+    <div id="fx-bars" class="ui"><i></i><i></i></div>
+    <div id="combo" class="ui hidden"><b id="combo-n">x3</b><span>Chain</span></div>
+
+    <!-- HUD -->
+    <div id="hud" class="ui hidden">
+      <div class="res coins-box" id="coins-box" title="Coins">
+        <span class="coin-ico"></span>
+        <div><span class="res-label">Coins</span><span id="r-coins" class="num">0</span></div>
+      </div>
+      <button id="nest-box" class="heart-box" title="Nest (N)">
+        <div class="heart-top"><span id="nest-lvl" class="res-label">Nest · Lv 1</span><span id="heart-num" class="num">1200</span></div>
+        <div class="heart-bar"><div id="heart-fill"></div></div>
+      </button>
+      <div class="wave-box"><span class="res-label">Battle</span><span id="wave-num" class="num">1</span></div>
+      <div class="power-box" title="Kingdom Power: your leaderboard score"><span class="res-label">Kingdom Power</span><span id="power-num" class="num">0</span></div>
+      <div class="hud-spacer"></div>
+      <button id="btn-shop" class="shop-btn" title="Shop (B)">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9l1.5-5h13L20 9M4 9h16v2a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0V9zM5.5 13v7h13v-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>Shop</span><span class="key">B</span>
+      </button>
+      <button id="btn-colony" class="shop-btn colony-btn" title="Colony (C)">
+        <svg viewBox="0 0 24 24" width="22" height="22"><ellipse cx="12" cy="6.5" rx="2.6" ry="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/><ellipse cx="12" cy="11.5" rx="2" ry="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><ellipse cx="12" cy="17.5" rx="3.2" ry="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.8 10.5L5 8M14.2 10.5L19 8M10 12.5l-5 2.5M14 12.5l5 2.5M10.2 14.5L6 19M13.8 14.5L18 19M11 4.5L9 2M13 4.5L15 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span>Colony</span><span class="key">C</span>
+      </button>
+      <button id="btn-daily" class="icon-btn daily-btn hidden" title="Daily gifts">
+        <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3.5" y="9" width="17" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 9h19M12 9v11M12 9c-2-4.5-6.5-4-6-1.5C6.4 9 12 9 12 9zm0 0c2-4.5 6.5-4 6-1.5C17.6 9 12 9 12 9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span class="dot"></span>
+      </button>
+      <button id="btn-speed" class="icon-btn" title="Game speed (T)">1×</button>
+      <button id="btn-settings" class="icon-btn" title="Settings (Esc)" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7.6 7.6 0 0 1-2 1.2L14.8 21h-4l-.3-2.4a7.6 7.6 0 0 1-2-1.2l-1.9.7-2-3.4 1.6-1.2a7.5 7.5 0 0 1 0-2.4L4.6 9.9l2-3.4 1.9.7a7.6 7.6 0 0 1 2-1.2L10.8 3h4l.3 2.4a7.6 7.6 0 0 1 2 1.2l1.9-.7 2 3.4-1.6 1.2a7.5 7.5 0 0 1 0 2.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+
+    <!-- bottom bar -->
+    <div id="bottombar" class="ui hidden">
+      <button id="btn-nest" class="nest-btn" title="Nest (N)">
+        <img id="nest-ico" alt="">
+        <span class="nb-text"><span id="nest-btn-lvl" class="nb-lvl">Nest Lv 1</span><span id="nest-btn-cost" class="nb-cost">Upgrade</span></span>
+        <span class="key">N</span>
+      </button>
+      <div id="place-chip" class="place-chip hidden">
+        <img id="chip-img" alt="">
+        <div class="chip-text"><b id="chip-name"></b><span id="chip-sub"></span></div>
+        <button id="chip-cancel" class="btn-ghost small">Done</button>
+      </div>
+      <div class="bar-right">
+        <div id="battle-info" class="battle-info hidden"><span class="res-label">Raiders left</span><span id="raiders-left" class="num">0</span></div>
+        <button id="btn-pulse" class="pulse-btn hidden" title="Swarm Burst (Q)">
+          <span class="pulse-ring" id="pulse-ring"></span>
+          <span class="pulse-label">Swarm</span>
+          <span class="key">Q</span>
+        </button>
+        <button id="btn-battle" class="battle-btn" title="Start Battle (Space)">
+          <span id="battle-btn-label">Start Battle</span>
+          <span id="battle-btn-sub" class="wave-sub">Battle 1</span>
+          <span class="key">Space</span>
+        </button>
+      </div>
+    </div>
+    <div id="mode-tag" class="ui hidden">Build Mode · plan your base, then start the battle</div>
+
+    <!-- selection panel -->
+    <div id="panel" class="ui hidden">
+      <div class="panel-head">
+        <img id="p-img" src="" alt="">
+        <div>
+          <div id="p-name" class="panel-name"></div>
+          <div id="p-level" class="panel-level"></div>
+        </div>
+        <button id="p-close" class="x-btn" aria-label="Close">×</button>
+      </div>
+      <p id="p-desc" class="panel-desc"></p>
+      <div id="p-stats" class="panel-stats"></div>
+      <div id="p-unlocks" class="panel-unlocks"></div>
+      <div id="p-actions" class="panel-actions"></div>
+    </div>
+
+    <!-- shop -->
+    <div id="shop" class="screen hidden dim">
+      <div class="shop-modal">
+        <div class="shop-head">
+          <h2>Shop</h2>
+          <div class="shop-coins"><span class="coin-ico sm"></span><span id="shop-coins" class="num">0</span></div>
+          <button id="shop-close" class="x-btn" aria-label="Close">×</button>
+        </div>
+        <div id="shop-tabs" class="shop-tabs"></div>
+        <div class="shop-scroll"><div id="shop-grid" class="shop-grid"></div></div>
+        <div class="shop-foot">Tap an item, then tap the ground to place it. Walls can be painted by dragging.</div>
+      </div>
+    </div>
+
+    <!-- colony -->
+    <div id="colony" class="screen hidden dim">
+      <div class="shop-modal colony-modal">
+        <div class="shop-head">
+          <h2>Colony</h2>
+          <div class="shop-coins"><span class="coin-ico sm"></span><span id="colony-coins" class="num">0</span></div>
+          <button id="colony-close" class="x-btn" aria-label="Close">×</button>
+        </div>
+        <div id="colony-grid" class="colony-grid"></div>
+        <div class="shop-foot">Train your ants with coins. Growing the nest raises how far each ant can be trained.</div>
+      </div>
+    </div>
+
+    <!-- queen advisor -->
+    <div id="advisor" class="ui hidden" role="status" aria-live="polite">
+      <div class="adv-portrait"><img src="assets/queen.webp" alt="Queen Myrra"></div>
+      <div class="adv-bubble"><div class="adv-name">Queen Myrra</div><div id="adv-text" class="adv-text"></div><div class="adv-hint">Tap to close</div></div>
+    </div>
+
+    <div id="toast" class="ui"></div>
+    <div id="banner" class="ui"></div>
+
+    <!-- main menu: painted fairy-tale home -->
+    <div id="menu" class="screen home hidden">
+      <div class="home-scene" aria-hidden="true">
+        <div class="h-bg"></div>
+        <div class="h-rays"></div>
+        <div class="h-fog f-far"></div>
+        <div class="h-ch ch-queen"><img src="assets/home/queen.webp" alt=""></div>
+        <div class="h-ch ch-mantis"><img src="assets/home/mantis.webp" alt=""></div>
+        <div class="h-fog f-mid"></div>
+        <div class="h-ch ch-leader"><img src="assets/home/leader.webp" alt=""></div>
+        <div class="h-ch ch-beetle"><img src="assets/home/beetle.webp" alt=""></div>
+        <div class="h-ch ch-spider"><img src="assets/home/spider.webp" alt=""></div>
+        <div class="h-ch ch-soldiers"><img src="assets/home/soldiers.webp" alt=""></div>
+        <div class="h-walker"><div class="h-ch ch-worker"><img src="assets/home/worker.webp" alt=""></div></div>
+        <div class="h-fog f-near"></div>
+        <canvas id="home-sparks" width="1280" height="720"></canvas>
+        <div class="h-vignette"></div>
+        <div class="h-veil"></div>
+      </div>
+      <div class="home-title">
+        <div class="kicker">Build · Defend · Rule</div>
+        <h1>ROOTHOLD</h1>
+        <div class="subtitle">The Burrow Empire</div>
+      </div>
+      <div class="menu-inner">
+        <div class="menu-buttons">
+          <button id="btn-continue" class="btn-big hidden">Continue</button>
+          <button id="btn-new" class="btn-big">Start</button>
+          <button id="btn-menu-settings" class="btn-ghost wide">Settings</button>
+          <button id="btn-menu-controls" class="btn-ghost wide">Controls</button>
+          <button id="btn-quit" class="btn-ghost wide">Quit</button>
+        </div>
+        <div id="menu-save" class="menu-save"></div>
+        <div id="menu-power" class="menu-power"></div>
+        <div class="menu-user-row"><span id="menu-user" class="menu-user"></span><button id="btn-signin" class="btn-ghost small hidden">Sign in</button></div>
+      </div>
+    </div>
+
+    <!-- daily gifts -->
+    <div id="daily" class="screen hidden dim">
+      <div class="modal daily-modal">
+        <div class="daily-head"><img src="assets/queen.webp" alt="Queen Myrra"><div><h2>Daily Royal Gifts</h2><p id="daily-streak" class="lede"></p></div></div>
+        <div id="daily-grid" class="daily-grid"></div>
+        <div class="daily-actions"><button id="daily-claim" class="btn-big">Claim</button><button id="daily-close" class="btn-ghost wide">Later</button></div>
+      </div>
+    </div>
+
+    <!-- loading screen: the kingdom -->
+    <div id="loading" class="screen">
+      <div class="ld-img"></div>
+      <div class="ld-shade"></div>
+      <div class="ld-box">
+        <div class="ld-title">ROOTHOLD</div>
+        <div id="ld-tip" class="ld-tip">The colony is waking up...</div>
+        <div class="ld-bar"><div id="ld-fill"></div><span class="ld-ant"></span></div>
+        <div id="ld-pct" class="ld-pct">0%</div>
+        <div class="ld-tap">Tap to enter the kingdom</div>
+      </div>
+    </div>
+
+    <!-- settings -->
+    <div id="settings" class="screen hidden dim">
+      <div class="modal">
+        <h2>Settings</h2>
+        <label class="set-row"><span>Music</span><input id="set-music" type="range" min="0" max="100"></label>
+        <label class="set-row"><span>Sound effects</span><input id="set-sfx" type="range" min="0" max="100"></label>
+        <div class="set-row"><span>Graphics</span>
+          <div class="seg" id="set-quality">
+            <button data-q="auto">Auto</button><button data-q="high">High</button><button data-q="low">Low</button>
+          </div>
+        </div>
+        <label class="set-row"><span>Damage numbers</span><input id="set-numbers" type="checkbox"></label>
+        <label class="set-row"><span>Queen tips</span><input id="set-tips" type="checkbox"></label>
+        <button id="set-done" class="btn-big">Done</button>
+        <button id="set-mainmenu" class="btn-ghost wide hidden">Main Menu</button>
+      </div>
+    </div>
+
+    <!-- controls -->
+    <div id="controls" class="screen hidden dim">
+      <div class="modal">
+        <h2>Controls</h2>
+        <div class="keys">
+          <div><b>Mouse</b> Click to select or place · Drag to move the map · Wheel to zoom</div>
+          <div><b>Touch</b> Tap to select or place · Drag to pan · Pinch to zoom</div>
+          <div><kbd>B</kbd> Shop · <kbd>N</kbd> Nest · <kbd>Space</kbd> Start battle</div>
+          <div><kbd>U</kbd> Upgrade · <kbd>M</kbd> Move · <kbd>X</kbd> Sell</div>
+          <div><kbd>Q</kbd> Swarm Burst · <kbd>T</kbd> Speed</div>
+          <div><kbd>Esc</kbd> / right click Cancel or pause</div>
+        </div>
+        <button id="controls-done" class="btn-big">Got it</button>
+      </div>
+    </div>
+
+    <!-- pause -->
+    <div id="pause" class="screen hidden dim">
+      <div class="modal">
+        <h2>Paused</h2>
+        <button id="btn-resume" class="btn-big">Resume</button>
+        <button id="btn-pause-settings" class="btn-ghost wide">Settings</button>
+        <button id="btn-pause-controls" class="btn-ghost wide">Controls</button>
+        <button id="btn-pause-menu" class="btn-ghost wide">Main Menu</button>
+      </div>
+    </div>
+
+    <!-- result -->
+    <div id="result" class="screen hidden dim">
+      <div class="modal">
+        <div id="res-kicker" class="kicker"></div>
+        <h2 id="res-title"></h2>
+        <p id="res-text" class="lede"></p>
+        <div id="res-stats" class="end-stats"></div>
+        <button id="btn-continue-build" class="btn-big">Back to Base</button>
+      </div>
+    </div>
+
+    <!-- confirm -->
+    <div id="confirm" class="screen hidden dim">
+      <div class="modal">
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p id="confirm-text" class="lede"></p>
+        <button id="confirm-yes" class="btn-big">Yes</button>
+        <button id="confirm-no" class="btn-ghost wide">Cancel</button>
+      </div>
+    </div>
+
+    <div id="goodbye" class="screen hidden"><div class="modal"><h2>See you soon</h2><p class="lede">Your kingdom is saved. You can close this tab.</p><button id="btn-back-menu" class="btn-ghost wide">Back to menu</button></div></div>
+    <div id="rotate" class="screen hidden"><div class="modal"><h2>Turn your device</h2><p class="lede">Roothold plays in landscape.</p></div></div>
+    <div id="debug" class="ui hidden"></div>
+  </div>
+</div>
+<script src="three.min.js"></script>
+<script src="models.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
