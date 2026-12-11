@@ -1,0 +1,6 @@
+{
+  "name": "ROOTHOLD — The Burrow Empire",
+  "description": "Build your ant kingdom. Buy defenses, walls and traps from the shop, grow the nest to Level 100 and hold off raiders that attack from every side.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
