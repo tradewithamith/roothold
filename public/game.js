@@ -157,6 +157,53 @@ const WallCfg = {
   totalCost: (t) => { let c = BUILD.wall.cost; for (let i = 1; i < t; i++) c += WallCfg.upCost(i); return c; },
 };
 
+/* ---- Visual & Tactical Upgrade Milestones (Lv 1..10 & Wall Tiers) ---- */
+const MATERIAL_OF = {
+  spitter: 'organic', catapult: 'wood', resin: 'resin', stinger: 'amber', barracks: 'stone',
+  mortar: 'stone', lantern: 'amber', lens: 'crystal',
+  thorn: 'wood', spore: 'organic', sap: 'resin', snap: 'organic', ember: 'stone',
+  web: 'organic', rockfall: 'stone', amberspike: 'amber',
+  farm: 'organic', lighttower: 'crystal', fungus: 'organic', granary: 'wood',
+  dew: 'crystal', nectar: 'amber', brood: 'organic', amber: 'amber', jelly: 'amber',
+};
+const WALL_MAT_OF = ['wood', 'wood', 'stone', 'stone', 'stone', 'resin', 'stone', 'amber', 'metal', 'crystal', 'metal', 'amber'];
+const DESTROY_PROFILE = {
+  wood:    { colors: ['#7d552c', '#54351a', '#a97b48', '#446b24'], glow: false, sfx: 'break_wood',    rubbleCol: 0x5c3e20 },
+  stone:   { colors: ['#8d8a84', '#66635e', '#b5b1a8', '#484540'], glow: false, sfx: 'break_stone',   rubbleCol: 0x6c6862 },
+  crystal: { colors: ['#9fe2ff', '#d6f4ff', '#4ea8d8', '#ffffff'], glow: true,  sfx: 'break_crystal', rubbleCol: 0x5a98b8 },
+  amber:   { colors: ['#f4b43e', '#ffd978', '#b86812', '#fff0b8'], glow: true,  sfx: 'break_amber',   rubbleCol: 0x9c6218 },
+  resin:   { colors: ['#e0901c', '#f4b43e', '#7d440c', '#ffd27a'], glow: true,  sfx: 'break_resin',   rubbleCol: 0x7a4610 },
+  metal:   { colors: ['#4a566b', '#7b8aa2', '#262d3a', '#d8e4f4'], glow: false, sfx: 'break_metal',   rubbleCol: 0x3b4456 },
+  organic: { colors: ['#5f8c36', '#7b5832', '#b9d86a', '#4a3520'], glow: false, sfx: 'break_organic', rubbleCol: 0x4b5828 },
+};
+const BLD_PERKS = {
+  spitter:    [[3, 'Reinforced gland & bark collar'], [5, 'Twin Venom Split: bonus acid bolt hits nearby raiders'], [10, 'Royal Corrode: armor-piercing acid shots']],
+  catapult:   [[3, 'Tri-beam timber frame'], [5, 'Concussion Rocks: impacts stun ground raiders 0.4s'], [10, 'Cluster Shrapnel: bursts secondary pebbles']],
+  resin:      [[3, 'Pressurized dual-pipe reservoir'], [5, 'Goo Surge: wider splash radius & stronger slow'], [10, 'Boiling Sap: resin burns raiders over time']],
+  stinger:    [[3, 'Tri-fin dorsal turret'], [5, 'Piercing Needles: skewers 1 extra raider'], [10, 'Heartseeker: +35% crit damage vs flyers & bosses']],
+  barracks:   [[3, 'Fortified stone garrison'], [5, 'Vanguard Ants: +18% HP & cleave strikes'], [10, 'Ignis Elite: soldier bites ignite raiders']],
+  mortar:     [[3, 'Iron-hooped crater breech'], [5, 'Shockwave Shell: +18 splash radius'], [10, 'Solar Seed: blasts ignite scorched earth']],
+  lantern:    [[3, 'Triple-rune crystal cage'], [5, 'Arc Cascade: +1 lightning chain target'], [10, 'Tempest Conduit: primary arc stuns briefly']],
+  lens:       [[3, 'Dual reflector facets'], [5, 'Rapid Focus: beam reaches peak heat 30% faster'], [10, 'Solar Flare: periodic radiant pulse along beam']],
+  thorn:      [[3, 'Barbed iron-wood spikes'], [5, 'Wide Thicket: +20% burst radius'], [10, 'Auto-Rearms once per battle']],
+  spore:      [[3, 'Twin glowing puffcaps'], [5, 'Dense Miasma: +20% cloud radius'], [10, 'Auto-Rearms once per battle']],
+  sap:        [[3, 'Deep amber basin'], [5, 'Bog Trap: +20% mire radius'], [10, 'Auto-Rearms once per battle']],
+  snap:       [[3, 'Serrated obsidian jaws'], [5, 'Bonecrusher: stuns target for 2.0s'], [10, 'Auto-Rearms once per battle']],
+  ember:      [[3, 'Magma hearthstones'], [5, 'Wildfire Blast: +20% scorch radius'], [10, 'Auto-Rearms once per battle']],
+  web:        [[3, 'Silver silk anchors'], [5, 'Sky Canopy: +20% snare radius'], [10, 'Auto-Rearms once per battle']],
+  rockfall:   [[3, 'Counterweight boulder rig'], [5, 'Landslide: +20% avalanche radius'], [10, 'Auto-Rearms once per battle']],
+  amberspike: [[3, 'Faceted crystal tines'], [5, '+1 Extra strike charge per battle'], [10, 'Auto-Rearms once per battle']],
+  farm:       [[3, 'Shaded leaf pergola'], [5, 'Sweet Bloom: +10% honeydew output'], [10, 'Golden Harvest: +20% total output']],
+  lighttower: [[3, 'Mirror prism halo'], [5, 'Wide Beacon: +25 aura radius'], [10, 'Solar Sanctum: +6% extra night damage aura']],
+  fungus:     [[3, 'Tiered spore shelves'], [5, 'Fertile Mycelium: +10% output'], [10, 'Crown Spores: +20% total output']],
+  granary:    [[3, 'Armored grain silo'], [5, 'War Chest: +4% bonus battle reward'], [10, 'Imperial Vault: +10% bonus battle reward']],
+  dew:        [[3, 'Crystal mist chalice'], [5, 'Mist Reach: wider building heal radius'], [10, 'Spring of Life: +25% faster healing']],
+  nectar:     [[3, 'Warm amber distillery'], [5, 'Pure Syrup: +10% output'], [10, 'Royal Vintage: +20% total output']],
+  brood:      [[3, 'Heated royal nursery'], [5, 'Battle Born: +4% extra soldier power'], [10, 'Swarm Matron: +10% extra soldier power']],
+  amber:      [[3, 'Heavy crane & ore rails'], [5, 'Deep Vein: +10% output'], [10, 'Heartstone Lode: +20% total output']],
+  jelly:      [[3, 'Crown filigree cauldrons'], [5, 'Royal Elixir: +3% extra damage & coins'], [10, 'Ambrosia Aura: +8% extra damage & coins']],
+};
+
 /* ---- Colony ants ---- */
 function antNestScale(L = (typeof Game !== 'undefined' && Game.nest ? Game.nest.level : 1), r = (typeof Game !== 'undefined' ? Game.royal : 0)) {
   return (1 + 0.055 * Math.max(0, L - 1) + 0.0005 * Math.max(0, L - 1) ** 2) * (1 + 0.03 * (r || 0));
@@ -359,8 +406,8 @@ const Audio = {
     if (!this.master || !this.ctx) return;
     const on = !(this.muted || this.platformMuted || this.adMuted);
     this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.03);
-    this.sfxBus.gain.setTargetAtTime(0.6 * Settings.sfx, this.ctx.currentTime, 0.05);
-    this.musicBus.gain.setTargetAtTime(0.5 * Settings.music, this.ctx.currentTime, 0.05);
+    this.sfxBus.gain.setTargetAtTime(0.6 * Settings.sfx, this.ctx.currentTime, 0.06);
+    this.musicBus.gain.setTargetAtTime(0.5 * Settings.music, this.ctx.currentTime, 0.08);
   },
   setAdMuted(flag) {
     this.adMuted = !!flag;
@@ -523,6 +570,23 @@ const Audio = {
         break;
       case 'skill': [392, 523, 659, 988].forEach((f, i) => this.tone(f, 0.28, { type: 'triangle', vol: 0.14, delay: i * 0.05 })); break;
       case 'tick': this.tone(880, 0.05, { type: 'triangle', vol: 0.08 }); break;
+      case 'tab': this.tone(540, 0.05, { type: 'sine', vol: 0.07, slide: 1.15 }); break;
+      case 'tut_step': [587, 784].forEach((f, i) => this.tone(f, 0.14, { type: 'triangle', vol: 0.08, delay: i * 0.07 })); break;
+      case 'upgrade_big': [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.34, { type: 'triangle', vol: 0.15, delay: i * 0.065 })); this.tone(130, 0.55, { type: 'sine', vol: 0.25 }); break;
+      case 'build_wood': this.noise(0.11, { vol: 0.28, freq: 620, q: 2.2 }); this.tone(240, 0.12, { type: 'triangle', vol: 0.2, slide: 0.7 }); this.tone(360, 0.12, { type: 'triangle', vol: 0.14, delay: 0.08 }); break;
+      case 'build_stone': this.noise(0.14, { vol: 0.34, freq: 340, q: 1.4 }); this.tone(135, 0.18, { type: 'triangle', vol: 0.26, slide: 0.55 }); break;
+      case 'build_crystal': [988, 1318, 1760].forEach((f, i) => this.tone(f, 0.22, { type: 'sine', vol: 0.09, delay: i * 0.05 })); break;
+      case 'build_amber': [698, 932, 1175].forEach((f, i) => this.tone(f, 0.22, { type: 'triangle', vol: 0.1, delay: i * 0.05 })); break;
+      case 'build_resin': this.noise(0.1, { vol: 0.18, freq: 720, q: 2.5, sweep: 0.65 }); this.tone(310, 0.16, { type: 'sine', vol: 0.18, slide: 1.25 }); break;
+      case 'build_metal': this.tone(740, 0.16, { type: 'triangle', vol: 0.14, slide: 0.85 }); this.tone(1120, 0.22, { type: 'sine', vol: 0.08, delay: 0.04 }); this.noise(0.08, { vol: 0.16, freq: 2400, q: 3 }); break;
+      case 'build_organic': this.noise(0.12, { vol: 0.2, freq: 880, q: 1.8, sweep: 1.3 }); this.tone(290, 0.15, { type: 'sine', vol: 0.15, slide: 1.15 }); break;
+      case 'break_wood': if (this.limit('bw', 60)) { this.noise(0.28, { vol: 0.36, freq: 480, q: 1.2, sweep: 0.45 }); this.tone(160, 0.18, { type: 'square', vol: 0.07, slide: 0.45 }); } break;
+      case 'break_stone': if (this.limit('bs', 60)) { this.noise(0.42, { vol: 0.44, freq: 240, q: 0.7, sweep: 0.35 }); this.tone(72, 0.34, { type: 'sine', vol: 0.34, slide: 0.5 }); } break;
+      case 'break_crystal': if (this.limit('bc', 60)) { this.noise(0.22, { vol: 0.24, freq: 3600, q: 2.2, sweep: 0.55 }); [1480, 1175, 880].forEach((f, i) => this.tone(f, 0.16, { type: 'sine', vol: 0.09, delay: i * 0.035 })); } break;
+      case 'break_amber': if (this.limit('ba', 60)) { this.noise(0.28, { vol: 0.28, freq: 2200, q: 1.6, sweep: 0.4 }); [988, 740, 440].forEach((f, i) => this.tone(f, 0.18, { type: 'triangle', vol: 0.1, delay: i * 0.04 })); } break;
+      case 'break_resin': if (this.limit('br', 60)) { this.noise(0.24, { vol: 0.26, freq: 920, q: 2.4, sweep: 0.38 }); this.tone(210, 0.2, { type: 'sine', vol: 0.18, slide: 0.4 }); } break;
+      case 'break_metal': if (this.limit('bm', 60)) { this.noise(0.26, { vol: 0.3, freq: 1850, q: 1.4, sweep: 0.5 }); this.tone(420, 0.28, { type: 'triangle', vol: 0.15, slide: 0.55 }); } break;
+      case 'break_organic': if (this.limit('bo', 60)) { this.noise(0.24, { vol: 0.26, freq: 1100, q: 1.8, sweep: 0.45 }); this.tone(190, 0.18, { type: 'sine', vol: 0.16, slide: 0.5 }); } break;
       case 'leaf':
         this.noise(0.46, { vol: 0.24, freq: 520, q: 0.85, sweep: 2.2 });
         this.noise(0.36, { vol: 0.16, freq: 1180, q: 1.4, delay: 0.12, sweep: 0.48 });
@@ -531,6 +595,13 @@ const Audio = {
     }
   },
   startMusic() { if (!this.ctx || this.started) return; this.started = true; Music.start(this.ctx, this.musicBus, this.noiseBuf); },
+};
+
+/* ---------- Advisor Speaker Metadata ---------- */
+const ADVISOR_SPEAKERS = {
+  queen:   { name: 'Queen Myrra', cls: 'speaker-queen' },
+  leader:  { name: 'Commander Karth', cls: 'speaker-leader' },
+  builder: { name: 'Fore-Ant Pip', cls: 'speaker-builder' },
 };
 
 const WeatherAudio = {
@@ -999,7 +1070,19 @@ const Platform = {
   init() {
     if (this._initPromise) return this._initPromise;
     this._initPromise = (async () => {
-      const sdk = window.CrazyGames && window.CrazyGames.SDK;
+      let sdk = window.CrazyGames && window.CrazyGames.SDK;
+      if (!sdk) {
+        const tag = document.querySelector('script[src*="crazygames-sdk"]');
+        if (tag && !tag.dataset.cgDone) {
+          await new Promise((res) => {
+            const done = () => { tag.dataset.cgDone = '1'; res(); };
+            tag.addEventListener('load', done, { once: true });
+            tag.addEventListener('error', done, { once: true });
+            setTimeout(done, 2500);
+          });
+          sdk = window.CrazyGames && window.CrazyGames.SDK;
+        }
+      }
       if (!sdk) {
         this.environment = 'disabled';
         this.adsDisabled = true;
@@ -1081,7 +1164,10 @@ const Platform = {
       && (Game.mode === 'build' || Game.mode === 'battle')
       && !Game.paused && !this.adBusy && !UI.anyModal();
     if (active) this.gameplayStart();
-    else this.gameplayStop();
+    else {
+      this.gameplayStop();
+      try { if (typeof resetPointerState === 'function') resetPointerState(); } catch (e) { /* pre-init */ }
+    }
   },
   beginAdPause() {
     this._adPrevPaused = !!Game.paused;
@@ -1373,26 +1459,46 @@ const nightLightPool = Array.from({ length: 8 }, () => {
 const V = (x, y, h = 0) => new T3.Vector3(x - W / 2, h, y - H / 2);
 function place(obj, x, y, h = 0) { obj.position.set(x - W / 2, h, y - H / 2); }
 
+function getViewportSize() {
+  const vp = $('viewport');
+  const vw = Math.max(1, (vp && vp.clientWidth) || window.innerWidth || 1280);
+  const vh = Math.max(1, (vp && vp.clientHeight) || window.innerHeight || 720);
+  return { vw, vh };
+}
+
 function resize() {
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const { vw, vh } = getViewportSize();
   // fit a 1280x720 safe area, then grow the logical view to fill the real screen
   // so the game uses the device's own aspect ratio (no black bars)
-  SCALE = Math.min(vw / 1280, vh / 720);
+  SCALE = Math.min(vw / 1280, vh / 720) || 1;
   VIEW_W = Math.round(vw / SCALE); VIEW_H = Math.round(vh / SCALE);
   stage.style.width = `${VIEW_W}px`; stage.style.height = `${VIEW_H}px`;
   canvas3d.style.width = overlay.style.width = `${VIEW_W}px`; canvas3d.style.height = overlay.style.height = `${VIEW_H}px`;
   stage.style.transform = `translate(${-VIEW_W * SCALE / 2}px, ${-VIEW_H * SCALE / 2}px) scale(${SCALE})`;
   const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H);
-  DPR = Math.min(Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1, (window.devicePixelRatio || 1) * SCALE);
+  DPR = Math.max(0.85, Math.min(Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1, (window.devicePixelRatio || 1) * SCALE));
   renderer.setPixelRatio(DPR);
   renderer.setSize(VIEW_W, VIEW_H, false);
   overlay.width = Math.round(VIEW_W * DPR); overlay.height = Math.round(VIEW_H * DPR);
-  $('rotate').classList.toggle('hidden', !(vh > vw * 1.1 && vw < 900));
+  if (typeof Game !== 'undefined' && Game.nest) { Cam.fit = fitZoomFor(Game.nest.level); clampPan(); }
+  if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isBusy && LeafTransitionController.isBusy()) {
+    LeafTransitionController._syncLayout();
+  }
+  if (typeof UI !== 'undefined') {
+    if (UI.shopEdges && !$('shop').classList.contains('hidden')) requestAnimationFrame(UI.shopEdges);
+    if (UI.colonyEdges && !$('colony').classList.contains('hidden')) requestAnimationFrame(UI.colonyEdges);
+    if (UI.questsEdges && !$('quests').classList.contains('hidden')) requestAnimationFrame(UI.questsEdges);
+    if (UI.skinsEdges && !$('skins').classList.contains('hidden')) requestAnimationFrame(UI.skinsEdges);
+  }
 }
-window.addEventListener('resize', resize);
 
-/* camera framing: zooms out as the buildable area grows with the nest */
-function fitZoomFor(L) { const h = NestCfg.buildHalf(L); return ((2 * h * CS + 170) * 0.8 + 70) / VIEW_H; }
+/* camera framing: zooms out as the buildable area grows with the nest (both vertical and horizontal landscape fit) */
+function fitZoomFor(L) {
+  const h = NestCfg.buildHalf(L);
+  const vFit = ((2 * h * CS + 170) * 0.8 + 70) / VIEW_H;
+  const hFit = (2 * h * CS + 260) / VIEW_W;
+  return Math.max(vFit, hFit);
+}
 function applyCamera(shake = 0) {
   Cam.zoom = lerp(Cam.zoom, Cam.fit * Cam.user, 0.12);
   Cam.x = lerp(Cam.x, Cam.tx, 0.2); Cam.z = lerp(Cam.z, Cam.tz, 0.2);
@@ -1472,14 +1578,14 @@ const Jungle = {
   init() {
     const MJ = MODELS.JG;
     const defs = {
-      blade: { geo: MJ.blade, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.85 }), 0.54, 0x5effd6), shadow: false },
-      stem: { geo: MJ.stem, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0x4e7d2a, roughness: 0.8 }), 0.36, 0x4ee8cc), shadow: true },
-      leaf: { geo: MJ.leaf, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.75, side: T3.DoubleSide }), 0.60, 0x58ffe0), shadow: true },
+      blade: { geo: MJ.blade, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.85 }), 0.54, 0x5effd6), 1.15, 'stem'), shadow: false },
+      stem: { geo: MJ.stem, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0x4e7d2a, roughness: 0.8 }), 0.36, 0x4ee8cc), 0.45, 'stem'), shadow: true },
+      leaf: { geo: MJ.leaf, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.75, side: T3.DoubleSide }), 0.60, 0x58ffe0), 0.95, 'leaf'), shadow: true },
       flat: { geo: MODELS.GEO.leaf, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.9, side: T3.DoubleSide }), 0.36, 0x6ad8ff), shadow: false },
       rock: { geo: MJ.rock, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 0.28, 0x78c8ff), shadow: true },
       peb: { geo: MJ.peb, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 0.24, 0x78c8ff), shadow: false },
       mstem: { geo: MJ.cyl, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0xeadfc8, roughness: 0.8 }), 0.25, 0x7ce6ff), shadow: true },
-      cap: { geo: MJ.cap, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.6 }), 0.36, 0x6affcc), shadow: true },
+      cap: { geo: MJ.cap, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.6 }), 0.18, 0x6affcc), 0.18, 'stem'), shadow: true },
       stick: { geo: MJ.stick, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 }), 0.24, 0x68c4ff), shadow: true },
     };
     this.mats = {};
@@ -1789,7 +1895,7 @@ const Game = {
   mode: 'menu', paused: false, speed: 1,
   coins: START_COINS, battle: 1,
   nest: null,
-  buildings: [], enemies: [], shots: [], floaters: [], workers: [], jobs: [], corpses: [],
+  buildings: [], enemies: [], shots: [], floaters: [], workers: [], jobs: [], corpses: [], destroying: [],
   spawnQueue: [], battleTime: 0, battleStats: null,
   placing: null, ghost: { gx: 0, gy: 0, ok: false, visible: false, why: '' },
   selected: null, pulseCd: 0, shake: 0, time: 0,
@@ -1889,7 +1995,72 @@ function rebuildNest(force = false) {
   scene.add(nestObj);
 }
 const MODEL_KEY = { farm: 'aphidFarm' };
-function visLevel(l) { return l <= 2 ? 1 : l <= 4 ? 2 : l <= 6 ? 3 : l <= 8 ? 4 : 5; }   // model stage 1..5
+function visLevel(l) { return clamp(Math.round(l || 1), 1, 10); }   // model stage 1..10
+const BuildFX = {
+  _init() {
+    if (this._ready) return;
+    this._ready = true;
+    this._pitGeo = new T3.CylinderGeometry(1, 1.08, 2.2, 14).translate(0, 1.1, 0);
+    this._stakeGeo = new T3.CylinderGeometry(1.3, 1.9, 20, 6).translate(0, 10, 0);
+    this._railGeo = new T3.BoxGeometry(1, 2.0, 2.2);
+    this._ringGeo = new T3.RingGeometry(0.84, 1.0, 28).rotateX(-Math.PI / 2);
+    this._pitMat = new T3.MeshStandardMaterial({ color: 0x4c3622, roughness: 0.95 });
+    this._stakeMat = new T3.MeshStandardMaterial({ color: 0x7d552c, roughness: 0.85 });
+    this._railMat = new T3.MeshStandardMaterial({ color: 0x9c7244, roughness: 0.8 });
+  },
+  attach(b) {
+    this.clear(b);
+    if (!b || b.type === 'wall') return;
+    this._init();
+    const def = BUILD[b.type] || { size: 2 };
+    const r = def.size * CS * 0.44;
+    const g = new T3.Group();
+    const pit = new T3.Mesh(this._pitGeo, this._pitMat);
+    pit.scale.set(r * 0.92, 1, r * 0.92); pit.receiveShadow = true; g.add(pit);
+    const stakes = [], rails = [];
+    const off = r * 0.72;
+    for (const [sx, sz] of [[-off, -off], [off, -off], [off, off], [-off, off]]) {
+      const st = new T3.Mesh(this._stakeGeo, this._stakeMat);
+      st.position.set(sx, -12, sz); st.castShadow = true; g.add(st); stakes.push(st);
+    }
+    const span = off * 2;
+    for (const [rx, rz, ry] of [[0, -off, 0], [0, off, 0], [-off, 0, Math.PI / 2], [off, 0, Math.PI / 2]]) {
+      const rl = new T3.Mesh(this._railGeo, this._railMat);
+      rl.position.set(rx, 8, rz); rl.rotation.y = ry; rl.scale.set(span, 0.01, 1); g.add(rl); rails.push(rl);
+    }
+    const ringMat = new T3.MeshBasicMaterial({ color: b.state === 'upgrade' ? 0xffd36a : 0x9ccc55, transparent: true, opacity: 0.55, depthWrite: false, side: T3.DoubleSide });
+    const ring = new T3.Mesh(this._ringGeo, ringMat);
+    ring.position.y = 1.6; ring.scale.setScalar(r * 1.05); g.add(ring);
+    place(g, b.x, b.y);
+    scene.add(g);
+    b.siteFx = { g, pit, stakes, rails, ring, ringMat, span, r };
+  },
+  sync(b, t) {
+    const fx = b && b.siteFx;
+    if (!fx) return;
+    if (b.state !== 'build' && b.state !== 'upgrade') { this.clear(b); return; }
+    const k = clamp(b.work / Math.max(0.01, b.need), 0, 1);
+    const rise = Math.min(1, k * 2.4);
+    fx.pit.scale.set(fx.r * (0.95 - 0.12 * k), 1 - 0.5 * k, fx.r * (0.95 - 0.12 * k));
+    for (let i = 0; i < fx.stakes.length; i++) {
+      fx.stakes[i].position.y = lerp(-12, 0, rise);
+    }
+    const rk = clamp((k - 0.15) / 0.5, 0.01, 1);
+    for (let i = 0; i < fx.rails.length; i++) {
+      fx.rails[i].scale.set(fx.span, rk, 1);
+      fx.rails[i].position.y = lerp(4, 11, rise);
+    }
+    const pulse = 0.94 + 0.08 * Math.sin(t * 7 + b.id);
+    fx.ring.scale.setScalar(fx.r * (0.85 + 0.35 * k) * pulse);
+    fx.ringMat.opacity = (b.state === 'upgrade' ? 0.62 : 0.48) * (1 - 0.25 * k);
+  },
+  clear(b) {
+    if (!b || !b.siteFx) return;
+    scene.remove(b.siteFx.g);
+    if (b.siteFx.ringMat) b.siteFx.ringMat.dispose();
+    b.siteFx = null;
+  },
+};
 function disposeObj(obj) {
   if (!obj) return;
   scene.remove(obj);
@@ -1966,7 +2137,16 @@ const WallRender = {
   _cPostNight: new T3.Color(0x4a7aa6), _cLinkNight: new T3.Color(0x23646c), _cEmNight: new T3.Color(0x123244),
   init() {
     scene.add(this.group);
-    this.geos = { cyl: new T3.CylinderGeometry(0.5, 0.56, 1, 8).translate(0, 0.5, 0), rock: new T3.IcosahedronGeometry(0.62, 0).translate(0, 0.5, 0), box: new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), link: new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), spike: new T3.ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0) };
+    this.geos = {
+      cyl: new T3.CylinderGeometry(0.5, 0.56, 1, 8).translate(0, 0.5, 0),
+      rock: new T3.IcosahedronGeometry(0.62, 0).translate(0, 0.5, 0),
+      box: new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      link: new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      spike: new T3.ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0),
+      plinth: new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      cap: new T3.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      crest: new T3.CylinderGeometry(0.18, 0.54, 1, 6).translate(0, 0.5, 0),
+    };
     this.mats = WALL_TIERS.map((t) => MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: t.color, roughness: t.rough, metalness: t.metal || 0, emissive: t.emissive || 0, emissiveIntensity: 0.8, flatShading: !!t.flat }), 0.34, 0x82d8ff));
     this.dark = WALL_TIERS.map((t) => { const c = new T3.Color(t.color).multiplyScalar(0.72); return MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: c, roughness: t.rough, metalness: t.metal || 0, emissive: t.emissive || 0, emissiveIntensity: 0.5, flatShading: !!t.flat }), 0.24, 0x56e4c8); });
     this.baseMats = this.mats.map((m) => ({ c: m.color.clone(), e: m.emissive.clone(), ei: m.emissiveIntensity, hasE: m.emissive.getHex() !== 0 }));
@@ -2008,31 +2188,52 @@ const WallRender = {
     for (const tier in by) {
       const list = by[tier], t = Number(tier), T = WALL_TIERS[t - 1];
       const ph = this.post(t);
+      const pw = T.geo === 'cyl' ? 15 : T.geo === 'rock' ? 22 : 20;
       const posts = new T3.InstancedMesh(this.geos[T.geo], this.mats[t - 1], list.length);
-      const links = []; const spikes = [];
+      const links = [], spikes = [], plinths = [], caps = [], crests = [];
       list.forEach((w, i) => {
-        const pw = T.geo === 'cyl' ? 15 : T.geo === 'rock' ? 22 : 20;
         e.set(0, (w.id * 1.7) % 6.28 * (T.geo === 'box' ? 0 : 1), 0); q.setFromEuler(e);
         p.copy(V(w.x, w.y)); s.set(pw, ph, pw);
         m.compose(p, q, s); posts.setMatrixAt(i, m);
+        if (t >= 3) plinths.push([w.x, w.y, pw + 7, 4 + t * 0.35]);
+        if (t >= 5) caps.push([w.x, w.y, pw + 4.5, ph - 1]);
         const r = at(w.gx + 1, w.gy), d = at(w.gx, w.gy + 1);
         if (r) links.push([w.x + CS / 2, w.y, CS - 8, Math.min(t, r.level), 0]);
         if (d) links.push([w.x, w.y + CS / 2, CS - 8, Math.min(t, d.level), 1]);
-        if (T.spikes) spikes.push(w);
+        if (T.spikes) {
+          crests.push([w.x, w.y, ph + 3]);
+          for (const [ox, oz] of [[-7, -7], [7, -7], [7, 7], [-7, 7]]) spikes.push([w.x + ox, w.y + oz, ph + 2]);
+        }
       });
       posts.castShadow = true; posts.receiveShadow = true; this.group.add(posts);
+      if (plinths.length) {
+        const pm = new T3.InstancedMesh(this.geos.plinth, this.dark[t - 1], plinths.length);
+        plinths.forEach(([x, y, w2, h2], i) => { q.identity(); p.copy(V(x, y, 0)); s.set(w2, h2, w2); m.compose(p, q, s); pm.setMatrixAt(i, m); });
+        pm.receiveShadow = true; this.group.add(pm);
+      }
+      if (caps.length) {
+        const cm = new T3.InstancedMesh(this.geos.cap, this.dark[t - 1], caps.length);
+        caps.forEach(([x, y, w2, y2], i) => { q.identity(); p.copy(V(x, y, y2)); s.set(w2, 4.5, w2); m.compose(p, q, s); cm.setMatrixAt(i, m); });
+        cm.castShadow = true; cm.receiveShadow = true; this.group.add(cm);
+      }
       if (links.length) {
         const lm = new T3.InstancedMesh(this.geos.link, this.dark[t - 1], links.length);
+        const thick = t >= 6 ? 15 : 12;
         links.forEach(([x, y, len, lt, dir], i) => {
-          q.identity(); p.copy(V(x, y, 0)); const lh = this.post(lt) * 0.72;
-          s.set(dir ? 12 : len, lh, dir ? len : 12); m.compose(p, q, s); lm.setMatrixAt(i, m);
+          q.identity(); p.copy(V(x, y, 0)); const lh = this.post(lt) * (lt >= 6 ? 0.80 : 0.72);
+          s.set(dir ? thick : len, lh, dir ? len : thick); m.compose(p, q, s); lm.setMatrixAt(i, m);
         });
         lm.castShadow = true; lm.receiveShadow = true; this.group.add(lm);
       }
       if (spikes.length) {
         const sm = new T3.InstancedMesh(this.geos.spike, this.mats[t - 1], spikes.length);
-        spikes.forEach((w, i) => { q.identity(); p.copy(V(w.x, w.y, ph)); s.set(9, 12, 9); m.compose(p, q, s); sm.setMatrixAt(i, m); });
+        spikes.forEach(([x, y, y2], i) => { q.identity(); p.copy(V(x, y, y2)); s.set(4.5, 9 + (t - 7) * 1.2, 4.5); m.compose(p, q, s); sm.setMatrixAt(i, m); });
         sm.castShadow = true; this.group.add(sm);
+      }
+      if (crests.length) {
+        const crm = new T3.InstancedMesh(this.geos.crest, this.mats[t - 1], crests.length);
+        crests.forEach(([x, y, y2], i) => { q.identity(); p.copy(V(x, y, y2)); s.set(7.5, 13 + (t - 7) * 2.0, 7.5); m.compose(p, q, s); crm.setMatrixAt(i, m); });
+        crm.castShadow = true; this.group.add(crm);
       }
     }
     this.syncNight(typeof Weather !== 'undefined' ? Weather.nightK : 0);
@@ -2099,10 +2300,12 @@ function placeBuilding(type, gx, gy, { free = false, silent = false } = {}) {
   else if (!free) {
     b.state = 'build'; b.work = 0; b.need = def.kind === 'trap' ? 0.8 : 2.2;
     b.obj.scale.set(BS, 0.08 * BS, BS);
+    BuildFX.attach(b);
     Game.jobs.push({ kind: 'build', b, x: b.x, y: b.y, r: def.size * CS * 0.5 });
     assignWorkers();
-    Audio.sfx('place');
-    burst(b.x, b.y, 2, 10, ['#6b4f2e', '#8a6a3e', '#3e2c18'], 90, 0.5);
+    const mk = MATERIAL_OF[type] || 'wood';
+    Audio.sfx(`build_${mk}`);
+    burst(b.x, b.y, 2, 12, (DESTROY_PROFILE[mk] && DESTROY_PROFILE[mk].colors) || ['#6b4f2e', '#8a6a3e', '#3e2c18'], 95, 0.55);
     addRing(b.x, b.y, 6, def.size * CS * 0.6 + 14, 0xf4d27a, 0.4);
   }
   if (!free) {
@@ -2121,6 +2324,7 @@ function moveBuilding(b, gx, gy) {
   for (const j of Game.jobs) if (j.b === b) { j.x = b.x; j.y = b.y; }
   rebuildOcc();
   if (b.obj) place(b.obj, b.x, b.y); else Game.wallsDirty = true;
+  if (b.siteFx) place(b.siteFx.g, b.x, b.y);
   if (b.type === 'wall') Game.wallsDirty = true;
   Audio.sfx('place'); addRing(b.x, b.y, 6, b.size * CS * 0.6 + 10, 0xf4d27a, 0.35);
   queueSave();
@@ -2143,12 +2347,13 @@ function upgradeBuilding(b, { quiet = false } = {}) {
     b.level++; applyLevelStats(b); Game.wallsDirty = true;
     Game.stats.wallsUpgraded = (Game.stats.wallsUpgraded || 0) + 1;
     if (typeof Quests !== 'undefined') Quests.refreshBadge();
-    if (!quiet) { Audio.sfx('upgrade'); burst(b.x, b.y, 20, 10, ['#f4d27a', '#fff2c2'], 120, 0.5, { glow: true }); }
+    if (!quiet) { Audio.sfx(b.level >= 8 ? 'upgrade_big' : 'upgrade'); burst(b.x, b.y, 20, 12, ['#f4d27a', '#fff2c2'], 130, 0.55, { glow: true }); }
   } else {
     b.state = 'upgrade'; b.work = 0; b.need = 1.6 + b.level * 0.25;
+    BuildFX.attach(b);
     Game.jobs.push({ kind: 'upgrade', b, x: b.x, y: b.y, r: b.size * CS * 0.5 });
     assignWorkers();
-    Audio.sfx('place');
+    Audio.sfx(`build_${MATERIAL_OF[b.type] || 'wood'}`);
   }
   if (Game.selected === b && !quiet) UI.openPanel(b);
   queueSave();
@@ -2273,14 +2478,14 @@ function syncQueenPortrait() {
   const daily = document.querySelector('#daily .daily-head img');
   if (daily && daily.getAttribute('src') !== src) daily.setAttribute('src', src);
 }
-function lightRadiusOf(b) { return BUILD.lighttower.radius + (b.level - 1) * 14; }
+function lightRadiusOf(b) { return BUILD.lighttower.radius + (b.level - 1) * 14 + (b.level >= 5 ? 25 : 0); }
 function lightAuraBonus(x, y) {
   if (typeof Weather === 'undefined' || !Weather.isNightFX()) return 0;
   let best = 0;
   for (const b of Game.buildings) {
     if (b.dead || b.state === 'build' || b.type !== 'lighttower') continue;
     if (dist(x, y, b.x, b.y) <= lightRadiusOf(b)) {
-      const bonus = BUILD.lighttower.aura + 0.02 * (b.level - 1);
+      const bonus = BUILD.lighttower.aura + 0.02 * (b.level - 1) + (b.level >= 10 ? 0.06 : 0);
       if (bonus > best) best = bonus;
     }
   }
@@ -2290,10 +2495,13 @@ function computeBuffs() {
   const B = { reward: 0, heal: 0, soldier: 0, pulse: 0, dmg: 0, coin: 0 };
   for (const b of Game.buildings) {
     if (b.dead || b.state === 'build') continue;
-    if (b.type === 'granary') B.reward += BuffCfg.granary(b.level);
-    else if (b.type === 'dew') B.heal += BuffCfg.dew(b.level);
-    else if (b.type === 'brood') { B.soldier += BuffCfg.brood(b.level); B.pulse += b.level; }
-    else if (b.type === 'jelly') { B.dmg += BuffCfg.jelly(b.level); B.coin += BuffCfg.jelly(b.level); }
+    if (b.type === 'granary') B.reward += BuffCfg.granary(b.level) + (b.level >= 5 ? 0.04 : 0) + (b.level >= 10 ? 0.06 : 0);
+    else if (b.type === 'dew') B.heal += BuffCfg.dew(b.level) * (b.level >= 10 ? 1.25 : 1);
+    else if (b.type === 'brood') { B.soldier += BuffCfg.brood(b.level) + (b.level >= 5 ? 0.04 : 0) + (b.level >= 10 ? 0.06 : 0); B.pulse += b.level; }
+    else if (b.type === 'jelly') {
+      const j = BuffCfg.jelly(b.level) + (b.level >= 5 ? 0.03 : 0) + (b.level >= 10 ? 0.05 : 0);
+      B.dmg += j; B.coin += j;
+    }
   }
   if (Game.ants.queen) B.dmg += AntCfg.queenAura(Game.ants.queen);
   B.dmg += RoyalCfg.dmg * Game.royal;
@@ -2339,6 +2547,7 @@ function removeBuilding(b) {
   for (const w of Game.workers) if (w.job && w.job.b === b) { w.job = null; w.state = 'return'; }
   for (const s of b.soldiers) scene.remove(s.obj);
   b.soldiers = [];
+  BuildFX.clear(b);
   if (b.obj) disposeObj(b.obj);
   if (b.type === 'wall') Game.wallsDirty = true;
   rebuildOcc();
@@ -2347,7 +2556,8 @@ function removeBuilding(b) {
 function isEco(b) { return BUILD[b.type].kind === 'eco'; }
 function prodRate(b) {
   const wMul = typeof Weather !== 'undefined' ? Weather.ecoMul() : 1;
-  return ProdCfg.rate(BUILD[b.type], b.level) * (1 + AntCfg.prodBonus(Game.ants.worker)) * wMul;
+  const lvEco = b.level >= 10 ? 1.20 : b.level >= 5 ? 1.10 : 1;
+  return ProdCfg.rate(BUILD[b.type], b.level) * (1 + AntCfg.prodBonus(Game.ants.worker)) * wMul * lvEco;
 }
 function prodCap(b) { return ProdCfg.cap(BUILD[b.type], b.level); }
 function collectFarm(b, silent = false) {
@@ -2397,22 +2607,32 @@ function finishJob(job) {
     burst(job.x, job.y, 12, 14, ['#5f9a34', '#88b43c', '#6b4a2a'], 140, 0.6);
     if (!Game.jobs.some((j) => j.kind === 'clear')) { Advisor.say('clear'); }
   } else if (job.kind === 'build') {
-    b.state = 'ready'; b.pop = 0.45;
-    Audio.sfx('build');
-    burst(b.x, b.y, 10, 18, ['#f4d27a', '#8a6a3e', '#9ccc55'], 140, 0.6);
-    addRing(b.x, b.y, 8, 60, 0x9ccc55, 0.45);
+    b.state = 'ready'; b.pop = 0.52;
+    BuildFX.clear(b);
+    const mk = MATERIAL_OF[b.type] || 'wood', dp = DESTROY_PROFILE[mk];
+    Audio.sfx('build'); Audio.sfx(`build_${mk}`);
+    burst(b.x, b.y, 12, 22, dp ? dp.colors : ['#f4d27a', '#8a6a3e', '#9ccc55'], 155, 0.65, { glow: !!(dp && dp.glow) });
+    addRing(b.x, b.y, 8, 66, 0x9ccc55, 0.45);
   } else if (job.kind === 'upgrade') {
-    b.level++; b.state = 'ready'; b.pop = 0.5; applyLevelStats(b);
+    b.level++; b.state = 'ready'; b.pop = 0.58; applyLevelStats(b);
+    BuildFX.clear(b);
     setBuildingModel(b);
-    Audio.sfx('upgrade');
-    burst(b.x, b.y, 20, 22, ['#f4d27a', '#f4b43e', '#fff2c2'], 160, 0.7, { glow: true });
-    addRing(b.x, b.y, 10, 80, 0xf4b43e, 0.55);
+    const mk = MATERIAL_OF[b.type] || 'wood', dp = DESTROY_PROFILE[mk];
+    const milestone = b.level === 3 || b.level === 5 || b.level === 10;
+    Audio.sfx(milestone ? 'upgrade_big' : 'upgrade');
+    burst(b.x, b.y, 22, milestone ? 34 : 24, ['#f4d27a', '#f4b43e', '#fff2c2', ...(dp ? dp.colors.slice(0, 2) : [])], milestone ? 200 : 165, 0.78, { glow: true });
+    addRing(b.x, b.y, 10, milestone ? 105 : 82, milestone ? 0xffe488 : 0xf4b43e, 0.62);
+    if (b.level === 5 || b.level === 10) {
+      const perks = BLD_PERKS[b.type] || [];
+      const hit = perks.find(([lv]) => lv === b.level);
+      if (hit) UI.toast(`${BUILD[b.type].name} Lv ${b.level}: ${hit[1]}`);
+    }
     if (Game.selected === b) UI.openPanel(b);
   }
   assignWorkers();
   queueSave();
 }
-function finishAllJobs() { for (const j of [...Game.jobs]) finishJob(j); Jungle.finishClear(true); for (const b of Game.buildings) if (b.obj && b.state === 'ready') b.obj.scale.setScalar(BS); }
+function finishAllJobs() { for (const j of [...Game.jobs]) finishJob(j); Jungle.finishClear(true); for (const b of Game.buildings) { BuildFX.clear(b); if (b.obj && b.state === 'ready') b.obj.scale.setScalar(BS); } }
 function updateWorkers(dt) {
   const hide = Game.mode === 'battle';
   for (const w of Game.workers) {
@@ -2434,7 +2654,14 @@ function updateWorkers(dt) {
       }
     } else if (w.state === 'work') {
       if (!w.job) { w.state = 'return'; continue; }
-      if (Math.random() < dt * 5) { Audio.sfx('dig'); const leafy = w.job.kind === 'clear'; burst(w.x + rand(-6, 6), w.y + rand(-6, 6), leafy ? 8 : 3, 2, leafy ? ['#5f9a34', '#88b43c', '#3f6d22'] : ['#7a5a38', '#5d4426', '#a1824c'], 60, 0.4); }
+      if (Math.random() < dt * 5) {
+        Audio.sfx('dig');
+        const leafy = w.job.kind === 'clear';
+        const mk = !leafy && w.job.b ? MATERIAL_OF[w.job.b.type] : null;
+        const dp = mk && DESTROY_PROFILE[mk];
+        const cols = leafy ? ['#5f9a34', '#88b43c', '#3f6d22'] : (dp ? dp.colors : ['#7a5a38', '#5d4426', '#a1824c']);
+        burst(w.x + rand(-6, 6), w.y + rand(-6, 6), leafy ? 8 : 5, 3, cols, 70, 0.42, { glow: !!(dp && dp.glow) });
+      }
     } else if (w.state === 'idle') {
       w.t += dt;
       if (!w.job && w.t > rand(1.2, 3)) {
@@ -2549,7 +2776,11 @@ function startBattle(skipTransition = false) {
   Game.battleTime = 0;
   Game.battleStats = { coins: 0, kills: 0, lost: 0, total: Math.max(1, Game.buildings.filter((b) => b.type !== 'wall' && BUILD[b.type].kind !== 'trap').length), count: Game.spawnQueue.length };
   Game.nest.hp = Game.nest.maxHp;
-  for (const b of Game.buildings) { b.armed = true; b.sapT = 0; b.beamT = 0; b.beamTarget = null; b.cd = rand(0, 0.3); b.respawnT = 0; b.cloudT = 0; b.fallT = 0; b.charges = BUILD[b.type].charges || 0; }
+  for (const b of Game.buildings) {
+    b.armed = true; b.sapT = 0; b.beamT = 0; b.beamTarget = null; b.cd = rand(0, 0.3); b.respawnT = 0; b.cloudT = 0; b.fallT = 0;
+    b.rearmT = 0; b.rearmedOnce = false;
+    b.charges = (BUILD[b.type].charges || 0) + (b.type === 'amberspike' ? (b.level >= 5 ? 1 : 0) + (b.level >= 10 ? 1 : 0) : 0);
+  }
   computeBuffs();
   Game.nest.respawnT = 0;
   Game.advisorFlags = {};
@@ -2644,19 +2875,74 @@ function damageStructure(s, dmg) {
 }
 function destroyStructure(s) {
   s.dead = true; s.hp = 0;
+  BuildFX.clear(s);
   if (s.obj) s.obj.visible = false;
   for (const sd of s.soldiers) scene.remove(sd.obj);
   s.soldiers = [];
+  const matKey = s.type === 'wall' ? (WALL_MAT_OF[(s.level || 1) - 1] || 'stone') : (MATERIAL_OF[s.type] || 'wood');
+  const prof = DESTROY_PROFILE[matKey] || DESTROY_PROFILE.wood;
   if (s.type === 'wall' && !Game.advisorFlags.wall) { Game.advisorFlags.wall = 1; Advisor.say('wall'); }
-  if (s.type === 'wall') { Audio.sfx('wallbreak'); burst(s.x, s.y, 12, 16, ['#6b4a2a', '#4a311a', '#8d8a84'], 150, 0.7); }
-  else {
-    Audio.sfx('crash'); Audio.sfx('wallbreak'); Game.shake = Math.max(Game.shake, 4);
-    burst(s.x, s.y, 20, 34, ['#6b4f2e', '#3e2c18', '#8a6a3e', '#ff9a4a'], 220, 0.9);
-    s.rubble = MODELS.decorRock(14); place(s.rubble, s.x, s.y); s.rubble.scale.set(1.4, 0.5, 1.4); scene.add(s.rubble);
+  if (s.type === 'wall') {
+    Audio.sfx(prof.sfx);
+    burst(s.x, s.y, 14, 18, prof.colors, 165, 0.72, { glow: prof.glow });
+    addRing(s.x, s.y, 4, 24, prof.rubbleCol, 0.32);
+    const T = WALL_TIERS[(s.level || 1) - 1] || WALL_TIERS[0];
+    if (WallRender.geos && WallRender.mats[s.level - 1]) {
+      const pw = T.geo === 'cyl' ? 15 : T.geo === 'rock' ? 22 : 20;
+      const wreck = new T3.Mesh(WallRender.geos[T.geo], WallRender.mats[s.level - 1]);
+      wreck.scale.set(pw, WallRender.post(s.level), pw);
+      place(wreck, s.x, s.y);
+      scene.add(wreck);
+      Game.destroying.push({ obj: wreck, t: 0, dur: 0.55, rx: rand(-1, 1) * 1.1, rz: rand(-1, 1) * 1.1, sy0: WallRender.post(s.level), sx0: pw });
+    }
+  } else {
+    Audio.sfx('crash'); Audio.sfx(prof.sfx); Game.shake = Math.max(Game.shake, 4.5);
+    burst(s.x, s.y, 22, 38, prof.colors, 235, 0.92, { glow: prof.glow });
+    addRing(s.x, s.y, 8, (BUILD[s.type]?.size || 2) * CS * 0.58 + 18, prof.rubbleCol, 0.45);
+    if (s.obj) {
+      const wreck = s.obj.clone(true);
+      wreck.visible = true;
+      place(wreck, s.x, s.y);
+      scene.add(wreck);
+      Game.destroying.push({ obj: wreck, t: 0, dur: 0.7, rx: rand(-0.9, 0.9), rz: rand(-0.9, 0.9), sy0: BS, sx0: BS });
+    }
+    const rg = new T3.Group();
+    const rMat = MODELS.mat(prof.rubbleCol, { rough: 0.92 });
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const c = new T3.Mesh(MODELS.GEO.rock, rMat);
+      const a = (i / count) * Math.PI * 2 + rand(-0.3, 0.3), d = rand(6, 16);
+      c.position.set(Math.cos(a) * d, rand(2, 5), Math.sin(a) * d);
+      c.scale.set(rand(8, 15), rand(4, 8), rand(8, 14));
+      c.rotation.set(rand(0, 2), rand(0, 6), rand(0, 2));
+      rg.add(c);
+    }
+    place(rg, s.x, s.y);
+    scene.add(rg);
+    s.rubble = rg;
     if (Game.battleStats) Game.battleStats.lost++;
   }
   rebuildOcc();
   if (s.type === 'wall') Game.wallsDirty = true;
+}
+function updateDestroying(dt) {
+  if (!Game.destroying.length) return;
+  for (const d of Game.destroying) {
+    d.t += dt;
+    const k = clamp(d.t / d.dur, 0, 1);
+    const e = k * k;
+    d.obj.rotation.x = d.rx * e * 0.95;
+    d.obj.rotation.z = d.rz * e * 0.95;
+    d.obj.position.y = -e * 28;
+    const scY = Math.max(0.15, 1 - e * 0.78);
+    d.obj.scale.set(d.sx0 * (1 + 0.08 * e), d.sy0 * scY, d.sx0 * (1 + 0.08 * e));
+  }
+  const keep = [];
+  for (const d of Game.destroying) {
+    if (d.t >= d.dur) scene.remove(d.obj);
+    else keep.push(d);
+  }
+  Game.destroying = keep;
 }
 function nearestTarget(e, cat) {
   let best = null, bd = Infinity;
@@ -2864,23 +3150,38 @@ function fire(b, t) {
   if (b.type === 'catapult' || b.type === 'mortar') {
     const flight = b.type === 'mortar' ? 1.1 : 0.55;
     const lead = t.slowF * t.speed * flight * 0.6, a = t.ang;
-    addShot({ kind: b.type === 'mortar' ? 'seed' : 'pebble', x0: m.x, y0: m.y, h0: m.h, x1: t.x + Math.cos(a) * lead, y1: t.y + Math.sin(a) * lead, h1: 4, t: 0, dur: flight, dmg, splash: def.splash + (b.level - 1) * 2, arc: b.type === 'mortar' ? 260 : 130 });
+    const extraSplash = b.type === 'mortar' && b.level >= 5 ? 18 : 0;
+    addShot({
+      kind: b.type === 'mortar' ? 'seed' : 'pebble',
+      x0: m.x, y0: m.y, h0: m.h, x1: t.x + Math.cos(a) * lead, y1: t.y + Math.sin(a) * lead, h1: 4,
+      t: 0, dur: flight, dmg, splash: def.splash + (b.level - 1) * 2 + extraSplash, arc: b.type === 'mortar' ? 260 : 130,
+      stun: b.type === 'catapult' && b.level >= 5 ? 0.4 : 0,
+      cluster: b.type === 'catapult' && b.level >= 10,
+      burn: b.type === 'mortar' && b.level >= 10 ? 22 * lvMul.dmg(b.level) : 0,
+    });
     Audio.sfx(b.type === 'mortar' ? 'mortar' : 'throw');
     if (b.type === 'mortar') burst(m.x, m.y, m.h, 8, ['#8a7a66', '#c9b27a'], 90, 0.5);
   } else if (b.type === 'spitter') {
-    addShot({ kind: 'acid', x: m.x, y: m.y, h: m.h, target: t, th, speed: def.speed, dmg });
+    const pierce = b.level >= 10;
+    addShot({ kind: 'acid', x: m.x, y: m.y, h: m.h, target: t, th, speed: def.speed, dmg, pierce });
+    if (b.level >= 5) {
+      const t2 = pickTarget(b.x, b.y, rangeOf(b), def.air, { exclude: [t] });
+      if (t2) addShot({ kind: 'acid', x: m.x, y: m.y, h: m.h, target: t2, th: enemyHeight(t2) + 10 * ENEMY[t2.type].scale, speed: def.speed, dmg: dmg * 0.55, pierce });
+    }
     Audio.sfx('spit');
     burst(m.x, m.y, m.h, 3, ['#b8f06a', '#e9ffb0'], 60, 0.25, { glow: true, size: [1.5, 3] });
   } else if (b.type === 'resin') {
-    addShot({ kind: 'resin', x: m.x, y: m.y, h: m.h, target: t, th, speed: def.speed, dmg, slow: def.slow, slowTime: def.slowTime, splash: def.splash });
+    const wide = b.level >= 5 ? 1.25 : 1, slow = b.level >= 5 ? def.slow * 0.85 : def.slow;
+    addShot({ kind: 'resin', x: m.x, y: m.y, h: m.h, target: t, th, speed: def.speed, dmg, slow, slowTime: def.slowTime, splash: def.splash * wide, burn: b.level >= 10 ? 14 * lvMul.dmg(b.level) : 0 });
     Audio.sfx('resin');
   } else if (b.type === 'stinger') {
-    addShot({ kind: 'needle', x: m.x, y: m.y, h: m.h, target: t, th, speed: def.speed, dmg: dmg * (ENEMY[t.type].air ? def.airBonus : 1) });
+    const bonusAirBoss = b.level >= 10 && (ENEMY[t.type].air || ENEMY[t.type].boss) ? 1.35 : 1;
+    addShot({ kind: 'needle', x: m.x, y: m.y, h: m.h, target: t, th, speed: def.speed, dmg: dmg * (ENEMY[t.type].air ? def.airBonus : 1) * bonusAirBoss, skewer: b.level >= 5 });
     Audio.sfx('sting');
   } else if (b.type === 'lantern') {
     const hits = [t];
     let cur = t;
-    const chainCap = def.chain + Math.floor((b.level - 1) / 4) + (typeof Weather !== 'undefined' ? Weather.lanternChain() : 0);
+    const chainCap = def.chain + Math.floor((b.level - 1) / 4) + (b.level >= 5 ? 1 : 0) + (typeof Weather !== 'undefined' ? Weather.lanternChain() : 0);
     for (let i = 1; i < chainCap; i++) {
       let nx = null, nd = 150;
       for (const e of Game.enemies) { if (e.dead || hits.includes(e)) continue; const d = dist(cur.x, cur.y, e.x, e.y); if (d < nd) { nd = d; nx = e; } }
@@ -2891,6 +3192,7 @@ function fire(b, t) {
       const to = { x: e.x, y: e.y, h: enemyHeight(e) + 12 };
       addBeam(from, to, 0xeaff7a, 0.16, 2.6); addBeam(from, to, 0xffffff, 0.1, 1);
       burst(to.x, to.y, to.h, 5, ['#eaff7a', '#ffffff'], 90, 0.25, { glow: true });
+      if (i === 0 && b.level >= 10) e.stunT = Math.max(e.stunT, 0.35);
       damageEnemy(e, dmg * (i === 0 ? 1 : 0.75), '#eaff7a');
       from = to;
     });
@@ -2904,7 +3206,8 @@ function updateLens(b, dt, range) {
   if (!t) return;
   b.ang += angDiff(b.ang, Math.atan2(t.y - b.y, t.x - b.x)) * Math.min(1, dt * 10);
   b.beamT += dt;
-  const ramp = 1 + (def.ramp - 1) * clamp(b.beamT / 3, 0, 1);
+  const rampT = b.level >= 5 ? 2.1 : 3.0;
+  const ramp = 1 + (def.ramp - 1) * clamp(b.beamT / rampT, 0, 1);
   const dps = def.dmg * lvMul.dmg(b.level) * ramp * (typeof Weather !== 'undefined' ? Weather.dmgMul('lens') : 1) * (1 + lightAuraBonus(b.x, b.y));
   t.hp -= dps * dt; t.hitT = 0.06;
   b.cd -= dt;
@@ -2915,65 +3218,87 @@ function updateLens(b, dt, range) {
     burst(to.x, to.y, to.h, 2, ['#ffe08a', '#fff'], 60, 0.2, { glow: true });
     Audio.sfx('beam');
     if (Settings.numbers && Math.random() < 0.15) addFloater(fmt(dps * 0.4), t.x, t.y, to.h + 20, '#ffe08a', 0.5, 13);
+    if (b.level >= 10 && Math.random() < 0.18) {
+      addRing(to.x, to.y, 4, 72, 0xfff0b0, 0.3);
+      for (const o of Game.enemies) if (!o.dead && o !== t && dist(o.x, o.y, to.x, to.y) <= 72) damageEnemy(o, dps * 0.18, '#fff0b0');
+    }
   }
   if (t.hp <= 0) killEnemy(t);
 }
+function checkTrapRearm(b, dt) {
+  if (b.armed || b.level < 10 || b.rearmedOnce) return;
+  if (b.sapT > 0 || b.cloudT > 0 || b.fallT > 0) return;
+  if (!b.rearmT) b.rearmT = 6.0;
+  b.rearmT -= dt;
+  if (b.rearmT <= 0) {
+    b.armed = true; b.rearmedOnce = true; b.rearmT = 0; b.pop = 0.55;
+    if (b.type === 'amberspike') b.charges = (BUILD.amberspike.charges || 2) + 2;
+    Audio.sfx('upgrade');
+    addRing(b.x, b.y, 4, 38, 0xffd36a, 0.4);
+    burst(b.x, b.y, 8, 12, ['#ffd36a', '#fff2c2'], 90, 0.45, { glow: true });
+  }
+}
 function updateTrap(b, dt) {
   const def = BUILD[b.type];
+  const rMul = b.level >= 5 ? 1.20 : 1.0;
   if (b.type === 'thorn') {
-    if (!b.armed) return;
+    if (!b.armed) { checkTrapRearm(b, dt); return; }
     for (const e of Game.enemies) {
       if (e.dead || ENEMY[e.type].air) continue;
       if (dist(e.x, e.y, b.x, b.y) < 22) {
         b.armed = false; b.pop = 0.6;
+        const rad = def.radius * rMul;
         Audio.sfx('trap');
         burst(b.x, b.y, 6, 18, ['#8a5a2a', '#c9b27a', '#3e2c18'], 180, 0.5);
-        addRing(b.x, b.y, 6, def.radius, 0xd89a5a, 0.35);
-        for (const o of Game.enemies) if (!o.dead && !ENEMY[o.type].air && dist(o.x, o.y, b.x, b.y) <= def.radius) damageEnemy(o, def.dmg * lvMul.dmg(b.level), '#ffb08a');
+        addRing(b.x, b.y, 6, rad, 0xd89a5a, 0.35);
+        for (const o of Game.enemies) if (!o.dead && !ENEMY[o.type].air && dist(o.x, o.y, b.x, b.y) <= rad) damageEnemy(o, def.dmg * lvMul.dmg(b.level), '#ffb08a');
         break;
       }
     }
   } else if (b.type === 'sap') {
+    const rad = def.radius * rMul;
     if (b.armed) {
-      for (const e of Game.enemies) if (!e.dead && !ENEMY[e.type].air && dist(e.x, e.y, b.x, b.y) < 26) { b.armed = false; b.sapT = def.duration * (1 + 0.12 * (b.level - 1)); Audio.sfx('resin'); addRing(b.x, b.y, 6, def.radius, 0xf4b43e, 0.4); break; }
+      for (const e of Game.enemies) if (!e.dead && !ENEMY[e.type].air && dist(e.x, e.y, b.x, b.y) < 26) { b.armed = false; b.sapT = def.duration * (1 + 0.12 * (b.level - 1)); Audio.sfx('resin'); addRing(b.x, b.y, 6, rad, 0xf4b43e, 0.4); break; }
     } else if (b.sapT > 0) {
       b.sapT -= dt;
-      for (const e of Game.enemies) if (!e.dead && !ENEMY[e.type].air && dist(e.x, e.y, b.x, b.y) <= def.radius) { e.slowF = Math.min(e.slowF, def.slow); e.slowT = Math.max(e.slowT, 0.25); }
-    }
-  } else updateTrap2(b, dt, def);
+      for (const e of Game.enemies) if (!e.dead && !ENEMY[e.type].air && dist(e.x, e.y, b.x, b.y) <= rad) { e.slowF = Math.min(e.slowF, def.slow); e.slowT = Math.max(e.slowT, 0.25); }
+    } else checkTrapRearm(b, dt);
+  } else updateTrap2(b, dt, def, rMul);
 }
 function groundNear(x, y, r) { return Game.enemies.filter((e) => !e.dead && !ENEMY[e.type].air && dist(e.x, e.y, x, y) <= r + ENEMY[e.type].size * 0.3); }
 function stepsOn(b, r, air = false) { return Game.enemies.some((e) => !e.dead && !!ENEMY[e.type].air === air && dist(e.x, e.y, b.x, b.y) < r); }
-function updateTrap2(b, dt, def) {
+function updateTrap2(b, dt, def, rMul = 1.0) {
   const m = lvMul.dmg(b.level);
+  const rad = (def.radius || 40) * rMul;
   if (b.type === 'spore') {
-    if (b.armed && stepsOn(b, 24)) { b.armed = false; b.pop = 0.6; b.cloudT = def.duration * (1 + 0.12 * (b.level - 1)); Audio.sfx('splat'); addRing(b.x, b.y, 6, def.radius, 0xb8d86a, 0.5); }
+    if (b.armed && stepsOn(b, 24)) { b.armed = false; b.pop = 0.6; b.cloudT = def.duration * (1 + 0.12 * (b.level - 1)); Audio.sfx('splat'); addRing(b.x, b.y, 6, rad, 0xb8d86a, 0.5); }
     if (b.cloudT > 0) {
       b.cloudT -= dt;
-      if (Math.random() < dt * 14) burst(b.x + rand(-def.radius, def.radius) * 0.6, b.y + rand(-def.radius, def.radius) * 0.6, rand(6, 26), 2, ['#c9d88a', '#9fb85a', '#e6efc0'], 30, 1.0, { size: [3, 6] });
-      for (const e of groundNear(b.x, b.y, def.radius)) { e.hp -= def.dps * m * dt * (1 + Game.buffs.dmg); e.hitT = Math.max(e.hitT, 0.03); if (e.hp <= 0) killEnemy(e); }
-    }
+      if (Math.random() < dt * 14) burst(b.x + rand(-rad, rad) * 0.6, b.y + rand(-rad, rad) * 0.6, rand(6, 26), 2, ['#c9d88a', '#9fb85a', '#e6efc0'], 30, 1.0, { size: [3, 6] });
+      for (const e of groundNear(b.x, b.y, rad)) { e.hp -= def.dps * m * dt * (1 + Game.buffs.dmg); e.hitT = Math.max(e.hitT, 0.03); if (e.hp <= 0) killEnemy(e); }
+    } else checkTrapRearm(b, dt);
   } else if (b.type === 'snap') {
-    if (!b.armed) return;
+    if (!b.armed) { checkTrapRearm(b, dt); return; }
     const near = groundNear(b.x, b.y, def.radius);
     if (near.length) {
       const big = near.sort((p, q) => q.maxHp - p.maxHp)[0];
       b.armed = false; b.pop = 0.7; Audio.sfx('trap'); Game.shake = Math.max(Game.shake, 4);
       burst(big.x, big.y, 10, 22, ['#6f8f2a', '#c9e07a', '#3e2c18'], 200, 0.5);
-      damageEnemy(big, def.dmg * m, '#c9e07a', { pierce: true }); big.stunT = Math.max(big.stunT, 1.2);
+      damageEnemy(big, def.dmg * m, '#c9e07a', { pierce: true }); big.stunT = Math.max(big.stunT, b.level >= 5 ? 2.0 : 1.2);
     }
   } else if (b.type === 'ember') {
-    if (!b.armed || !stepsOn(b, 24)) return;
+    if (!b.armed) { checkTrapRearm(b, dt); return; }
+    if (!stepsOn(b, 24)) return;
     b.armed = false; b.pop = 0.7; Audio.sfx('explode'); Game.shake = Math.max(Game.shake, 3); FX.flash(0.18, '#ffb060');
     burst(b.x, b.y, 6, 36, ['#ff9a3c', '#ffd36a', '#ff5a1a', '#3e2c18'], 230, 0.7, { glow: true });
-    addRing(b.x, b.y, 6, def.radius, 0xff7a2a, 0.45);
-    for (const e of groundNear(b.x, b.y, def.radius)) { damageEnemy(e, def.dmg * m, '#ffb08a'); e.burnT = def.burnTime; e.burnDps = Math.max(e.burnDps, def.burn * m); }
+    addRing(b.x, b.y, 6, rad, 0xff7a2a, 0.45);
+    for (const e of groundNear(b.x, b.y, rad)) { damageEnemy(e, def.dmg * m, '#ffb08a'); e.burnT = def.burnTime; e.burnDps = Math.max(e.burnDps, def.burn * m); }
   } else if (b.type === 'web') {
-    if (!b.armed) return;
-    const fl = Game.enemies.filter((e) => !e.dead && ENEMY[e.type].air && dist(e.x, e.y, b.x, b.y) <= def.radius);
+    if (!b.armed) { checkTrapRearm(b, dt); return; }
+    const fl = Game.enemies.filter((e) => !e.dead && ENEMY[e.type].air && dist(e.x, e.y, b.x, b.y) <= rad);
     if (!fl.length) return;
     b.armed = false; b.pop = 0.6; Audio.sfx('resin');
-    addRing(b.x, b.y, 40, def.radius, 0xf2f2e6, 0.5);
+    addRing(b.x, b.y, 40, rad, 0xf2f2e6, 0.5);
     for (const e of fl) { damageEnemy(e, def.dmg * m, '#f2f2e6'); e.stunT = Math.max(e.stunT, def.stun * (1 + 0.1 * (b.level - 1))); burst(e.x, e.y, enemyHeight(e), 8, ['#ffffff', '#e8e4d4'], 60, 0.6); }
   } else if (b.type === 'rockfall') {
     if (b.armed && stepsOn(b, 26)) { b.armed = false; b.fallT = def.delay; Audio.sfx('dig'); }
@@ -2982,13 +3307,14 @@ function updateTrap2(b, dt, def) {
       if (b.fallT <= 0) {
         b.pop = 0.8; Audio.sfx('boom'); Audio.sfx('crash'); Game.shake = Math.max(Game.shake, 9); FX.flash(0.15, '#fff0d0');
         burst(b.x, b.y, 60, 40, ['#8d8a84', '#6b5130', '#a1824c', '#5a5650'], 260, 0.8);
-        addRing(b.x, b.y, 8, def.radius, 0xb8b0a0, 0.55);
-        for (const e of groundNear(b.x, b.y, def.radius)) { damageEnemy(e, def.dmg * m, '#e0d6c4'); e.stunT = Math.max(e.stunT, 0.8); }
+        addRing(b.x, b.y, 8, rad, 0xb8b0a0, 0.55);
+        for (const e of groundNear(b.x, b.y, rad)) { damageEnemy(e, def.dmg * m, '#e0d6c4'); e.stunT = Math.max(e.stunT, 0.8); }
       }
-    }
+    } else checkTrapRearm(b, dt);
   } else if (b.type === 'amberspike') {
     b.cd -= dt;
-    if (b.charges <= 0 || b.cd > 0 || !stepsOn(b, 26)) return;
+    if (b.charges <= 0) { checkTrapRearm(b, dt); return; }
+    if (b.cd > 0 || !stepsOn(b, 26)) return;
     b.charges--; b.cd = 1.3; b.pop = 0.5; if (b.charges <= 0) b.armed = false;
     Audio.sfx('trap');
     burst(b.x, b.y, 8, 16, ['#f4b43e', '#ffd36a', '#c9821c'], 170, 0.45, { glow: true });
@@ -2997,10 +3323,11 @@ function updateTrap2(b, dt, def) {
   }
 }
 function dewHeal(b, dt) {
-  const hp = BuffCfg.dew(b.level) * dt;
+  const hp = BuffCfg.dew(b.level) * (b.level >= 10 ? 1.25 : 1) * dt;
+  const rad = b.level >= 5 ? 340 : 260;
   const N = Game.nest;
   if (N.hp > 0 && N.hp < N.maxHp && dist(b.x, b.y, N.x, N.y) < 420) N.hp = Math.min(N.maxHp, N.hp + hp);
-  for (const o of Game.buildings) if (!o.dead && o.hp < o.maxHp && dist(b.x, b.y, o.x, o.y) < 260) o.hp = Math.min(o.maxHp, o.hp + hp * 0.6);
+  for (const o of Game.buildings) if (!o.dead && o.hp < o.maxHp && dist(b.x, b.y, o.x, o.y) < rad) o.hp = Math.min(o.maxHp, o.hp + hp * 0.6);
   if (Math.random() < dt * 3) burst(b.x, b.y, 40, 2, ['#bfe8ff', '#ffffff'], 40, 0.6, { glow: true, size: [1.5, 3] });
 }
 function updateBarracks(b, dt) {
@@ -3008,7 +3335,14 @@ function updateBarracks(b, dt) {
   const rally = Game.buffTimers.soldierRally > 0 ? 1.65 : 1;
   const nestMul = antNestScale();
   const boost = 1 + AntCfg.barracksBonus(Math.max(1, Game.ants.soldier)) + (Game.buffs.soldier || 0);
-  updateSquad(b, dt, { want: def.count + Math.floor((L - 1) / 3), hp: def.soldierHp * lvMul.hp(L) * nestMul * boost, dmg: def.soldierDmg * lvMul.dmg(L) * nestMul * boost * rally, reach: def.reach, respawn: def.respawn, ring: 52, door: 34, scale: 1.45 });
+  const hpBonus = L >= 5 ? 1.18 : 1;
+  updateSquad(b, dt, {
+    want: def.count + Math.floor((L - 1) / 3),
+    hp: def.soldierHp * lvMul.hp(L) * nestMul * boost * hpBonus,
+    dmg: def.soldierDmg * lvMul.dmg(L) * nestMul * boost * rally,
+    reach: def.reach, respawn: def.respawn, ring: 52, door: 34, scale: 1.45,
+    cleave: L >= 5, ignite: L >= 10,
+  });
 }
 function updateNestSquad(dt) {
   const lv = Game.ants.soldier, N = Game.nest;
@@ -3063,7 +3397,14 @@ function updateSquad(b, dt, o) {
         e.blocker = s;
         s.ang += angDiff(s.ang, Math.atan2(ty - s.y, tx - s.x)) * Math.min(1, dt * 10);
         s.fighting = true;
-        if (s.cd <= 0) { s.cd = rally ? 0.38 : 0.62; damageEnemy(e, s.tempT !== undefined ? o.dmg * 1.25 : o.dmg, rally ? '#ffd36a' : '#ffb08a'); s.lunge = 1; burst(lerp(s.x, e.x, 0.6), lerp(s.y, e.y, 0.6), 8, 3, ['#ffcf6a', '#ff8a4a'], 70, 0.25, { glow: true }); }
+        if (s.cd <= 0) {
+          s.cd = rally ? 0.38 : 0.62;
+          const strikeDmg = s.tempT !== undefined ? o.dmg * 1.25 : o.dmg;
+          damageEnemy(e, strikeDmg, rally ? '#ffd36a' : '#ffb08a');
+          if (o.ignite && !e.dead) { e.burnT = Math.max(e.burnT, 2.0); e.burnDps = Math.max(e.burnDps, strikeDmg * 0.35); }
+          if (o.cleave) { for (const x2 of groundNear(e.x, e.y, 32)) if (x2 !== e) damageEnemy(x2, strikeDmg * 0.45, '#ffd36a'); }
+          s.lunge = 1; burst(lerp(s.x, e.x, 0.6), lerp(s.y, e.y, 0.6), 8, 3, ['#ffcf6a', '#ff8a4a'], 70, 0.25, { glow: true });
+        }
         tx = null;
       } else s.fighting = false;
     } else {
@@ -3201,7 +3542,20 @@ function updateShots(dt) {
         addRing(s.x1, s.y1, 6, s.splash, big ? 0xff9a3c : 0xd8b070, big ? 0.5 : 0.35);
         burst(s.x1, s.y1, 4, big ? 30 : 16, big ? ['#6b4a22', '#ff9a3c', '#a1824c'] : ['#6b5130', '#a1824c', '#8d8a84'], big ? 240 : 170, 0.55, { glow: big });
         Game.shake = Math.max(Game.shake, big ? 5 : 2);
-        for (const e of Game.enemies) { if (e.dead || ENEMY[e.type].air) continue; if (dist(e.x, e.y, s.x1, s.y1) <= s.splash + ENEMY[e.type].size * 0.3) damageEnemy(e, s.dmg, '#ffe0a6'); }
+        for (const e of Game.enemies) {
+          if (e.dead || ENEMY[e.type].air) continue;
+          if (dist(e.x, e.y, s.x1, s.y1) <= s.splash + ENEMY[e.type].size * 0.3) {
+            if (s.stun) e.stunT = Math.max(e.stunT, s.stun);
+            if (s.burn) { e.burnT = Math.max(e.burnT, 3.0); e.burnDps = Math.max(e.burnDps, s.burn); }
+            damageEnemy(e, s.dmg, '#ffe0a6');
+          }
+        }
+        if (s.cluster) {
+          for (let ci = 0; ci < 3; ci++) {
+            const ca = (ci / 3) * Math.PI * 2 + rand(-0.3, 0.3);
+            addShot({ kind: 'pebble', x0: s.x1, y0: s.y1, h0: 14, x1: s.x1 + Math.cos(ca) * 44, y1: s.y1 + Math.sin(ca) * 44, h1: 3, t: 0, dur: 0.26, dmg: s.dmg * 0.34, splash: 32, arc: 48 });
+          }
+        }
       }
     } else {
       if (s.target && !s.target.dead) { s.tx = s.target.x; s.ty = s.target.y; s.th = enemyHeight(s.target) + 10 * ENEMY[s.target.type].scale; }
@@ -3210,13 +3564,24 @@ function updateShots(dt) {
       if (d <= step + 4) {
         s.done = true;
         const tgt = s.target && !s.target.dead ? s.target : null;
-        if (s.kind === 'acid' || s.kind === 'guard') { Audio.sfx('splat'); burst(s.tx, s.ty, s.th, 6, ['#b8f06a', '#7fc23a', '#e9ffb0'], 90, 0.35, { glow: true, size: [1.5, 3.5] }); if (tgt) damageEnemy(tgt, s.dmg, '#d4ff8a'); }
-        else if (s.kind === 'needle') { burst(s.tx, s.ty, s.th, 5, ['#ffd36a', '#fff2c2'], 110, 0.3, { glow: true }); if (tgt) damageEnemy(tgt, s.dmg, '#ffd36a'); }
+        if (s.kind === 'acid' || s.kind === 'guard') { Audio.sfx('splat'); burst(s.tx, s.ty, s.th, 6, ['#b8f06a', '#7fc23a', '#e9ffb0'], 90, 0.35, { glow: true, size: [1.5, 3.5] }); if (tgt) damageEnemy(tgt, s.dmg, '#d4ff8a', { pierce: !!s.pierce }); }
+        else if (s.kind === 'needle') {
+          burst(s.tx, s.ty, s.th, 5, ['#ffd36a', '#fff2c2'], 110, 0.3, { glow: true });
+          if (tgt) damageEnemy(tgt, s.dmg, '#ffd36a');
+          if (s.skewer) {
+            const extra = Game.enemies.find((e) => !e.dead && e !== tgt && dist(e.x, e.y, s.tx, s.ty) <= 46);
+            if (extra) damageEnemy(extra, s.dmg * 0.65, '#ffd36a');
+          }
+        }
         else if (s.kind === 'resin') {
           Audio.sfx('splat');
           burst(s.tx, s.ty, s.th, 8, ['#f4b43e', '#ffd36a', '#c9821c'], 80, 0.4);
           addRing(s.tx, s.ty, 4, s.splash, 0xf4b43e, 0.3);
-          for (const e of Game.enemies) if (!e.dead && dist(e.x, e.y, s.tx, s.ty) <= s.splash) { e.slowT = Math.max(e.slowT, s.slowTime); e.slowF = Math.min(e.slowF, s.slow); damageEnemy(e, s.dmg, '#ffd36a'); }
+          for (const e of Game.enemies) if (!e.dead && dist(e.x, e.y, s.tx, s.ty) <= s.splash) {
+            e.slowT = Math.max(e.slowT, s.slowTime); e.slowF = Math.min(e.slowF, s.slow);
+            if (s.burn) { e.burnT = Math.max(e.burnT, 2.5); e.burnDps = Math.max(e.burnDps, s.burn); }
+            damageEnemy(e, s.dmg, '#ffd36a');
+          }
         }
       } else { s.x += dx / d * step; s.y += dy / d * step; s.h += dh / d * step; }
     }
@@ -3379,6 +3744,7 @@ function update(dt) {
   Game.floaters = Game.floaters.filter((f) => f.life > 0);
   Game.shake = Math.max(0, Game.shake - dt * 30);
   updateCorpses(dt);
+  updateDestroying(dt);
   updateMoundAnts(dt);
   if (Game.mode === 'menu' || Game.paused) return;
   updateWorkers(dt);
@@ -3454,10 +3820,13 @@ function endBattle(won) {
 function restoreBase() {
   for (const e of Game.enemies) disposeObj(e.obj);
   for (const c of Game.corpses) disposeObj(c.obj);
-  Game.enemies = []; Game.corpses = []; Game.spawnQueue = [];
+  for (const d of Game.destroying) scene.remove(d.obj);
+  Game.enemies = []; Game.corpses = []; Game.destroying = []; Game.spawnQueue = [];
   for (const b of Game.buildings) {
     if (b.rubble) { scene.remove(b.rubble); b.rubble = null; }
+    BuildFX.clear(b);
     b.dead = false; b.hp = b.maxHp; b.armed = true; b.sapT = 0; b.beamTarget = null;
+    b.rearmT = 0; b.rearmedOnce = false;
     if (b.obj) { b.obj.visible = true; b.obj.scale.setScalar(BS); }
     for (const s of b.soldiers) scene.remove(s.obj);
     b.soldiers = [];
@@ -3614,6 +3983,7 @@ function syncVisuals() {
   const activeBeacons = [];
   const secBeacons = [];
   for (const b of Game.buildings) {
+    if (b.siteFx) BuildFX.sync(b, t);
     const o = b.obj; if (!o || b.dead) continue;
     const ud = o.userData, def = BUILD[b.type];
     if (b.state === 'build') {
@@ -3632,13 +4002,13 @@ function syncVisuals() {
     if (ud.arm) ud.arm.rotation.z = b.recoil > 0 ? lerp(0.5, -0.9, Math.sin(b.recoil * Math.PI)) : 0.5;
     if (ud.ammo) ud.ammo.visible = b.recoil < 0.5;
     if (ud.barrel) ud.barrel.scale.y = 1 - b.recoil * 0.12;
-    if (b.type === 'spitter' && ud.turret) ud.turret.position.y = (22 + visLevel(b.level) * 3) - b.recoil * 2;
+    if (b.type === 'spitter' && ud.turret) ud.turret.position.y = (ud.turretY ?? (20 + visLevel(b.level) * 2.2)) - b.recoil * 2;
     if (ud.orb) { const k = 1 + Math.sin(t * 5 + b.id) * 0.08 + b.recoil * 0.3; ud.orb.scale.set(8 * k, 9 * k, 8 * k); }
-    if (ud.drop) ud.drop.position.y = 42 + visLevel(b.level) * 6 + Math.sin(t * 2 + b.id) * 1.5;
+    if (ud.drop) { if (ud.dropY0 === undefined) ud.dropY0 = ud.drop.position.y; ud.drop.position.y = ud.dropY0 + Math.sin(t * 2 + b.id) * 1.5; }
     if (ud.flag) ud.flag.rotation.y = Math.sin(t * (waveSp * 1.05) + b.id) * (waveAmp * 1.15);
     if (ud.orbSpin) { ud.orbSpin.rotation.y = t * 1.2 + b.id; ud.orbSpin.position.y = ud.orbSpin.userData.y0 + Math.sin(t * 2 + b.id) * 2; }
     if (ud.adorn) ud.adorn.forEach((f, i) => { if (f.userData.wave) f.rotation.y = Math.sin(t * (waveSp * 1.05) + b.id + i) * (waveAmp * 1.15); });
-    if (ud.tank) ud.tank.scale.set(ud.tank.scale.x, (15 + visLevel(b.level) * 2) * (1 + Math.sin(t * 2 + b.id) * 0.03), ud.tank.scale.z);
+    if (ud.tank) ud.tank.scale.set(ud.tank.scale.x, (ud.tankH ?? (15 + visLevel(b.level) * 1.4)) * (1 + Math.sin(t * 2 + b.id) * 0.03), ud.tank.scale.z);
     const pulse = 0.88 + 0.12 * Math.sin(t * 3.6 + b.id);
     const activeGlow = b.state !== 'build' && (!hideTraps || def.kind !== 'trap' || !b.armed);
     syncNightAura(ud, nk, pulse, activeGlow);
@@ -3847,8 +4217,9 @@ function drawOverlay() {
 /* 14. Thumbnails (rendered from the 3D models)                         */
 /* ------------------------------------------------------------------ */
 const THUMBS = {}, SKIN_THUMBS = {};
-function renderThumbnails() {
-  const size = 160;
+const THUMB_H8 = { stinger: 90, resin: 55, barracks: 50, farm: 50, lighttower: 62, lantern: 80, lens: 70, mortar: 40, thorn: 16, sap: 10, spore: 18, snap: 22, ember: 12, web: 40, rockfall: 30, amberspike: 18, fungus: 50, granary: 70, dew: 70, nectar: 60, brood: 50, amber: 60, jelly: 60 };
+const THUMB_SMALL = { lighttower: 1, thorn: 1, sap: 1, spore: 1, snap: 1, ember: 1, web: 1, rockfall: 1, amberspike: 1 };
+function setupThumbRig(size = 160) {
   const r = new T3.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   r.setSize(size, size); r.setPixelRatio(1);
   r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.outputColorSpace = T3.SRGBColorSpace;
@@ -3865,33 +4236,50 @@ function renderThumbnails() {
     bag[key] = r.domElement.toDataURL('image/png');
     sc.remove(obj);
   };
-  const H8 = { stinger: 90, resin: 55, barracks: 50, farm: 50, lighttower: 62, lantern: 80, lens: 70, mortar: 40, thorn: 16, sap: 10, spore: 18, snap: 22, ember: 12, web: 40, rockfall: 30, amberspike: 18, fungus: 50, granary: 70, dew: 70, nectar: 60, brood: 50, amber: 60, jelly: 60 };
-  const SMALL = { lighttower: 1, thorn: 1, sap: 1, spore: 1, snap: 1, ember: 1, web: 1, rockfall: 1, amberspike: 1 };
+  return { r, sc, cam, shoot };
+}
+function prepBldThumbModel(k, lv) {
+  const o = MODELS.building(MODEL_KEY[k] || k, visLevel(lv));
+  if (BUILD[k]) MODELS.adorn(o, lv, BUILD[k].size);
+  if (o.userData.turret && k !== 'lantern') o.userData.turret.rotation.y = k === 'catapult' ? Math.PI * 0.75 : -Math.PI * 0.25;
+  if (o.userData.spikes) o.userData.spikes.position.y = 0;
+  if (k === 'lighttower' && o.userData.lampBulbMat) {
+    o.userData.lampBulbMat.emissiveIntensity = 1.9;
+    if (o.userData.lampHaloMat) o.userData.lampHaloMat.opacity = 0.42;
+    if (o.userData.lampDiscMat) o.userData.lampDiscMat.opacity = 0.25;
+  }
+  return o;
+}
+function renderThumbnails() {
+  const { r, shoot } = setupThumbRig(160);
   for (const k of SHOP_ORDER) {
     if (k === 'wall') continue;
-    const o = MODELS.building(MODEL_KEY[k] || k, 2);
-    if (o.userData.turret && k !== 'lantern') o.userData.turret.rotation.y = k === 'catapult' ? Math.PI * 0.75 : -Math.PI * 0.25;
-    if (o.userData.spikes) o.userData.spikes.position.y = 0;
-    if (k === 'lighttower' && o.userData.lampBulbMat) {
-      o.userData.lampBulbMat.emissiveIntensity = 1.9;
-      if (o.userData.lampHaloMat) o.userData.lampHaloMat.opacity = 0.42;
-      if (o.userData.lampDiscMat) o.userData.lampDiscMat.opacity = 0.25;
-    }
-    shoot(o, k, SMALL[k] ? 20 : k === 'stinger' ? 30 : 32, H8[k] || 34);
+    const o = prepBldThumbModel(k, 1);
+    shoot(o, `${k}|1`, THUMB_SMALL[k] ? 20 : k === 'stinger' ? 30 : 32, THUMB_H8[k] || 34);
+    THUMBS[k] = THUMBS[`${k}|1`];
+    disposeObj(o);
   }
-  // wall tiers: a short run of three posts
+  // wall tiers: three-post run matching WallRender.rebuild()
   WALL_TIERS.forEach((T, i) => {
     const g = new T3.Group(), t = i + 1, ph = WallRender.post(t);
+    const pw = T.geo === 'cyl' ? 15 : T.geo === 'rock' ? 22 : 20;
     for (let j = -1; j <= 1; j++) {
-      const p = new T3.Mesh(WallRender.geos[T.geo], WallRender.mats[i]); p.scale.set(T.geo === 'cyl' ? 15 : 20, ph, T.geo === 'cyl' ? 15 : 20); p.position.x = j * CS; g.add(p);
-      if (T.spikes) { const s = new T3.Mesh(WallRender.geos.spike, WallRender.mats[i]); s.scale.set(9, 12, 9); s.position.set(j * CS, ph, 0); g.add(s); }
+      const p = new T3.Mesh(WallRender.geos[T.geo], WallRender.mats[i]); p.scale.set(pw, ph, pw); p.position.x = j * CS; g.add(p);
+      if (t >= 3) { const pl = new T3.Mesh(WallRender.geos.plinth, WallRender.dark[i]); pl.scale.set(pw + 7, 4 + t * 0.35, pw + 7); pl.position.x = j * CS; g.add(pl); }
+      if (t >= 5) { const cp = new T3.Mesh(WallRender.geos.cap, WallRender.dark[i]); cp.scale.set(pw + 4.5, 4.5, pw + 4.5); cp.position.set(j * CS, ph - 1, 0); g.add(cp); }
+      if (T.spikes) {
+        const cr = new T3.Mesh(WallRender.geos.crest, WallRender.mats[i]); cr.scale.set(7.5, 13 + (t - 7) * 2.0, 7.5); cr.position.set(j * CS, ph + 3, 0); g.add(cr);
+        for (const [ox, oz] of [[-7, -7], [7, -7], [7, 7], [-7, 7]]) {
+          const sp = new T3.Mesh(WallRender.geos.spike, WallRender.mats[i]); sp.scale.set(4.5, 9 + (t - 7) * 1.2, 4.5); sp.position.set(j * CS + ox, ph + 2, oz); g.add(sp);
+        }
+      }
     }
-    const l = new T3.Mesh(WallRender.geos.link, WallRender.dark[i]); l.scale.set(CS * 2, ph * 0.72, 12); g.add(l);
+    const l = new T3.Mesh(WallRender.geos.link, WallRender.dark[i]);
+    l.scale.set(CS * 2, ph * (t >= 6 ? 0.80 : 0.72), t >= 6 ? 15 : 12); g.add(l);
     g.rotation.y = 0.5;
-    shoot(g, `wall${t}`, 40, ph);
+    shoot(g, `wall${t}`, 42, ph + (T.spikes ? 14 : 0));
   });
   for (let l = 1; l <= 10; l++) shoot(MODELS.nest(l), `nest${l}`, MODELS.NEST_R[l - 1] * (l >= 8 ? 1.5 : 1.25), MODELS.NEST_HT[l - 1] + (l >= 5 ? 40 : 0));
-  // Render distinct 3D design thumbnails for every Nest & Hero skin
   for (const id of Object.keys(MODELS.SKINS.nest)) {
     const m = MODELS.nest(6, id);
     m.rotation.y = 0.35;
@@ -3909,98 +4297,404 @@ function renderThumbnails() {
   r.dispose();
   r.forceContextLoss && r.forceContextLoss();
 }
-function thumbOf(type, level = 1) { if (type === 'wall') return THUMBS[`wall${level}`] || ''; if (type === 'nest') return THUMBS[`nest${NestCfg.tier(level)}`] || ''; return THUMBS[type] || ''; }
+let _lvThumbRig = null;
+function thumbOf(type, level = 1) {
+  if (type === 'wall') return THUMBS[`wall${level}`] || '';
+  if (type === 'nest') return THUMBS[`nest${NestCfg.tier(level)}`] || '';
+  const vl = visLevel(level);
+  const key = `${type}|${vl}`;
+  if (THUMBS[key]) return THUMBS[key];
+  try {
+    if (!_lvThumbRig) _lvThumbRig = setupThumbRig(160);
+    const o = prepBldThumbModel(type, vl);
+    const rad = (THUMB_SMALL[type] ? 20 : type === 'stinger' ? 30 : 32) * (1 + (vl - 1) * 0.025);
+    const hgt = (THUMB_H8[type] || 34) * (1 + (vl - 1) * 0.035);
+    _lvThumbRig.shoot(o, key, rad, hgt);
+    disposeObj(o);
+    return THUMBS[key];
+  } catch (e) {
+    return THUMBS[type] || '';
+  }
+}
 
 /* ------------------------------------------------------------------ */
-/* 21. Queen advisor: portrait + speech bubble with tips & tutorial     */
+/* 21. Queen advisor & Interactive Guided Kingdom Tour                */
 /* ------------------------------------------------------------------ */
 const ADVICE = {
-  tut0: 'Welcome! Open Shop (B) and place a Honeydew Farm to earn coins.',
-  tut1: 'Good! Now open Shop (B) and place a Spitter Mound near the nest.',
-  tut2: 'Open Shop → Walls (B) and drag to paint Twig Fences around your base.',
-  tut3: 'Ready! Press Start Battle (Space) to defend against the first raiders.',
-  tut4: 'Victory! Tap Nest (N) to grow your kingdom and unlock new defenses.',
-  nestReady: 'We have enough coins to grow the nest. Tap the nest button below. A bigger nest means more land and new items.',
-  unlock: 'The nest has grown. {what} can now be built. Look in the Shop.',
-  land: 'The workers are clearing the jungle. Our land is bigger now. Use the new space well.',
-  clear: 'The new land is clear. Place defenses at the edge, the raiders will come from the trees.',
-  boss: 'Careful. {what} leads the next attack. Build stronger walls and upgrade your best towers.',
-  enemy: 'A new raider is coming: {what}. Watch how it fights and adapt.',
-  farmsFull: 'Our farms are full of coins. Tap them to collect before they spill.',
-  wall: 'A wall has fallen. Upgrade fences between battles so they hold longer.',
-  lownest: 'The nest is badly hurt. Soldiers, to me.',
-  swarm: 'Raiders are at the nest. Use Swarm Burst now.',
-  colony: 'Train the colony too. Open Colony to make workers faster and soldiers stronger.',
-  leader: 'A War Leader is ready to serve. Recruit the champion in the Colony screen.',
-  queen: 'Lv 100. I will fight beside you now. Recruit me in the Colony screen, and keep growing the nest with Royal Ranks.',
-  lose: 'We fell this time, but the base is rebuilt. Raiders will be weaker on the retry.',
+  tut_traps: 'Tip: Traps stay hidden until raiders step near them! Upgrade traps to Lv 10 so they re-arm mid-battle.',
+  nestReady: 'We have enough coins to grow the nest! Tap the Nest button below for more land and new unlocks.',
+  unlock: 'The nest has grown! {what} can now be constructed in the Shop.',
+  land: 'Workers are marching out to clear the wild roots! Our territory just expanded.',
+  clear: 'New land is cleared! Move outer turrets closer to the tree line where raiders emerge.',
+  boss: 'Brace yourselves! {what} leads the next wave. Upgrade walls and focus towers before battle.',
+  enemy: 'Scout report: a new raider is approaching — {what}! Watch its movement and adapt.',
+  farmsFull: 'Our honeydew farms are brimming with coins! Tap them to collect before storage fills up.',
+  wall: 'A wall has breached! Upgrade fences between waves so their masonry holds the line.',
+  lownest: 'The nest is taking heavy damage! Rally the soldiers to defend the heart of the kingdom!',
+  swarm: 'Raiders are swarming the nest! Trigger Swarm Burst now to drive them back!',
+  colony: 'Strengthen the brood! Visit the Colony screen to train faster workers and fierce soldiers.',
+  leader: 'A mighty War Leader awaits recruitment! Open Colony to summon our frontline champion.',
+  queen: 'Level 100! I take the field myself. Recruit me in Colony and ascend through Royal Ranks!',
+  lose: 'We retreated this wave, but your kingdom is restored for free. Strengthen defenses and strike back!',
+};
+const ADVICE_META = {
+  tut_traps: { speaker: 'builder', emotion: 'calm' },
+  nestReady: { speaker: 'builder', emotion: 'excited' },
+  unlock: { speaker: 'builder', emotion: 'excited' },
+  land: { speaker: 'builder', emotion: 'excited' },
+  clear: { speaker: 'leader', emotion: 'calm' },
+  boss: { speaker: 'leader', emotion: 'urgent' },
+  enemy: { speaker: 'leader', emotion: 'urgent' },
+  farmsFull: { speaker: 'builder', emotion: 'calm' },
+  wall: { speaker: 'leader', emotion: 'fearful' },
+  lownest: { speaker: 'queen', emotion: 'fearful' },
+  swarm: { speaker: 'queen', emotion: 'angry' },
+  colony: { speaker: 'queen', emotion: 'calm' },
+  leader: { speaker: 'leader', emotion: 'excited' },
+  queen: { speaker: 'queen', emotion: 'excited' },
+  lose: { speaker: 'queen', emotion: 'sad' },
+};
+const TOUR_STEPS = [
+  {
+    speaker: 'queen',
+    title: "Queen's Nest",
+    text: "Welcome, sovereign! This Nest is the heart of your empire. Keep it standing against raiders—tap it anytime to inspect stats or grow.",
+    worldPt: () => ({ x: NEST.x, y: NEST.y, h: 25 }),
+    rw: 120,
+    rh: 104,
+    dir: 'down',
+    hint: "Queen's Nest",
+  },
+  {
+    speaker: 'builder',
+    title: 'Royal Treasury',
+    text: 'Coins fuel your colony. Earn them from Honeydew Farms and battle victories, then spend them on towers, walls, traps, workers, and Nest growth.',
+    el: () => $('coins-box'),
+    dir: 'up',
+    hint: 'Coins & Economy',
+  },
+  {
+    speaker: 'builder',
+    title: 'Build & Upgrade Shop',
+    text: 'Open Shop (B) to place Defenses, drag-to-paint Walls, Traps, and Farms. Tap any placed building later to upgrade, move, or sell it.',
+    el: () => $('btn-shop'),
+    glowId: 'btn-shop',
+    dir: 'up',
+    hint: 'Open Shop (B)',
+  },
+  {
+    speaker: 'leader',
+    title: 'Colony & Heroes',
+    text: 'Open Colony (C) to train faster Workers, recruit Nest Guards, and unlock the War Leader or Queen—granting active battle skills (Keys 1–3).',
+    el: () => $('btn-colony'),
+    glowId: 'btn-colony',
+    dir: 'up',
+    hint: 'Colony Training (C)',
+  },
+  {
+    speaker: 'queen',
+    title: 'Skins, Quests & Story',
+    text: 'Customize your heroes in Skins (K), claim bonus coin rewards in Quests (J), and unlock Story chapters (L) as your empire grows.',
+    els: () => [$('btn-skins'), $('btn-quests'), $('btn-story')],
+    dir: 'up',
+    hint: 'Skins, Quests & Story',
+  },
+  {
+    speaker: 'leader',
+    title: 'Seasons & Weather',
+    text: 'Check the upcoming battle weather here! Sunlit Days boost farms, Monsoon Rain slows raiders, and Starlight Night dims vision unless lit by Glowfly Beacons.',
+    el: () => $('btn-weather'),
+    dir: 'up',
+    hint: 'Next Battle Weather',
+  },
+  {
+    speaker: 'queen',
+    title: 'Grow the Nest',
+    text: 'Once you gather enough coins from battles and farms, tap Nest (N) here to expand your land, add more workers, and unlock stronger towers and walls.',
+    el: () => $('btn-nest'),
+    glowId: 'btn-nest',
+    dir: 'down',
+    hint: 'Nest Upgrade (N)',
+  },
+  {
+    speaker: 'leader',
+    title: 'Start Battle!',
+    text: "You're ready to command! Open the Shop to build your first Honeydew Farm or Spitter Mound, then press Start Battle (Space) whenever you're ready!",
+    el: () => $('btn-battle'),
+    glowId: 'btn-battle',
+    dir: 'down',
+    hint: 'Start Battle (Space)',
+  },
+];
+function speakerPortrait(speaker) {
+  if (speaker === 'queen') return queenConceptArt();
+  if (speaker === 'leader') {
+    const eq = (Game.skins && Game.skins.equipped && Game.skins.equipped.leader) || 'default';
+    return (MODELS.SKINS.leader && MODELS.SKINS.leader[eq] && MODELS.SKINS.leader[eq].art) || 'assets/leader.webp';
+  }
+  return 'assets/worker.webp';
+}
+const Tutorial = {
+  _lastKey: '',
+  targetFor(step) {
+    return (step >= 0 && step < TOUR_STEPS.length) ? TOUR_STEPS[step] : null;
+  },
+  reposition() {
+    const layer = $('tut-layer'), spot = $('tut-spot'), arrow = $('tut-arrow');
+    if (!layer || !spot || !arrow) return;
+    if (Game.mode !== 'build' || Advisor.tut < 0 || Advisor.tut >= TOUR_STEPS.length || (typeof UI !== 'undefined' && UI.anyModal())) {
+      layer.classList.add('hidden');
+      this._lastKey = '';
+      return;
+    }
+    const spec = this.targetFor(Advisor.tut);
+    if (!spec) {
+      layer.classList.add('hidden');
+      this._lastKey = '';
+      return;
+    }
+    const vw = VIEW_W || 1280, vh = VIEW_H || 720;
+    const sr = stage.getBoundingClientRect();
+    const inv = vw / (sr.width || vw * SCALE || 1);
+    let rx = 0, ry = 0, rw = 0, rh = 0;
+    let isWorld = false;
+    const domList = spec.els ? spec.els().filter(Boolean) : (spec.el ? [spec.el()].filter(Boolean) : []);
+    if (domList.length) {
+      let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+      for (const el of domList) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        minL = Math.min(minL, (r.left - sr.left) * inv);
+        minT = Math.min(minT, (r.top - sr.top) * inv);
+        maxR = Math.max(maxR, (r.right - sr.left) * inv);
+        maxB = Math.max(maxB, (r.bottom - sr.top) * inv);
+      }
+      if (!Number.isFinite(minL)) { layer.classList.add('hidden'); return; }
+      rx = minL - 6;
+      ry = minT - 6;
+      rw = (maxR - minL) + 12;
+      rh = (maxB - minT) + 12;
+    } else if (spec.worldPt) {
+      isWorld = true;
+      const wp = spec.worldPt();
+      const sN = toScreen(wp.x, wp.y, wp.h || 18);
+      rw = spec.rw || 110;
+      rh = spec.rh || 96;
+      rx = clamp(sN.sx - rw / 2, 24, vw - rw - 24);
+      ry = clamp(sN.sy - rh / 2, 74, vh - rh - 108);
+    } else {
+      layer.classList.add('hidden');
+      return;
+    }
+    layer.classList.remove('hidden');
+    spot.classList.toggle('canvas-mode', isWorld);
+    spot.style.transition = isWorld ? 'none' : '';
+    arrow.style.transition = isWorld ? 'none' : '';
+    spot.style.left = `${Math.round(rx)}px`;
+    spot.style.top = `${Math.round(ry)}px`;
+    spot.style.width = `${Math.round(rw)}px`;
+    spot.style.height = `${Math.round(rh)}px`;
+    const dir = spec.dir || 'down';
+    arrow.className = `tut-arrow ${dir}`;
+    arrow.setAttribute('title', spec.hint || '');
+    const ax = clamp(rx + rw / 2, 36, vw - 36);
+    const ay = dir === 'up' ? Math.min(vh - 28, ry + rh + 24) : Math.max(28, ry - 24);
+    arrow.style.left = `${Math.round(ax)}px`;
+    arrow.style.top = `${Math.round(ay)}px`;
+    const key = `${Advisor.tut}|${spec.hint}`;
+    if (key !== this._lastKey) {
+      this._lastKey = key;
+      Audio.sfx('tut_step');
+    }
+  },
 };
 const Advisor = {
-  queue: [], showing: false, lastT: -99, seen: {}, tut: 99, hideT: null,
+  queue: [], showing: false, lastT: -99, seen: {}, tut: 99, hideT: null, closeT: null, lastMsg: null,
+  isTouring() {
+    return this.tut >= 0 && this.tut < TOUR_STEPS.length;
+  },
   syncTutHighlight() {
-    const shopBtn = $('btn-shop'), battleBtn = $('btn-battle'), nestBtn = $('btn-nest');
-    if (shopBtn) shopBtn.classList.remove('tut-glow');
-    if (battleBtn) battleBtn.classList.remove('tut-glow');
-    if (nestBtn) nestBtn.classList.remove('tut-glow');
-    if (Game.mode !== 'build' || this.tut < 0 || this.tut > 4 || Game.placing || (typeof UI !== 'undefined' && UI.anyModal())) return;
-    if (this.tut <= 2 && shopBtn) shopBtn.classList.add('tut-glow');
-    else if (this.tut === 3 && battleBtn) battleBtn.classList.add('tut-glow');
-    else if (this.tut === 4 && nestBtn) nestBtn.classList.add('tut-glow');
+    ['btn-shop', 'btn-colony', 'btn-nest', 'btn-battle'].forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.remove('tut-glow');
+    });
+    const adv = $('advisor');
+    const modalOpen = typeof UI !== 'undefined' && UI.anyModal();
+    if (!this.isTouring()) {
+      if (adv) adv.classList.remove('tour-active');
+      Tutorial.reposition();
+      return;
+    }
+    if (Game.mode !== 'build' || modalOpen) {
+      if (adv && adv.classList.contains('tour-active')) {
+        adv.classList.remove('show');
+        adv.classList.add('hidden');
+      }
+      Tutorial.reposition();
+      return;
+    }
+    const step = TOUR_STEPS[this.tut];
+    if (step && step.glowId && $(step.glowId)) $(step.glowId).classList.add('tut-glow');
+    if (adv) {
+      clearTimeout(this.closeT);
+      adv.classList.add('tour-active');
+      if (adv.classList.contains('hidden')) {
+        adv.classList.remove('hidden');
+        void adv.offsetWidth;
+        adv.classList.add('show');
+      }
+    }
+    Tutorial.reposition();
+  },
+  showTourStep(idx) {
+    if (Game.mode !== 'build') return;
+    if (idx >= TOUR_STEPS.length) { this.finishTour(); return; }
+    this.tut = Math.max(0, idx);
+    const step = TOUR_STEPS[this.tut];
+    const sp = ADVISOR_SPEAKERS[step.speaker] || ADVISOR_SPEAKERS.queen;
+    const adv = $('advisor');
+    clearTimeout(this.hideT);
+    clearTimeout(this.closeT);
+    this.showing = true;
+    this.lastT = performance.now() / 1000;
+    this.lastMsg = { key: `tour${this.tut}`, text: step.text, speaker: step.speaker };
+    adv.classList.remove('speaker-queen', 'speaker-leader', 'speaker-builder');
+    adv.classList.add(sp.cls, 'tour-active');
+    const img = $('adv-portrait-img') || document.querySelector('#advisor .adv-portrait img');
+    if (img) img.setAttribute('src', speakerPortrait(step.speaker));
+    if ($('adv-name')) $('adv-name').textContent = `${sp.name} · ${step.title}`;
+    if ($('adv-step')) {
+      $('adv-step').textContent = `${this.tut + 1} / ${TOUR_STEPS.length}`;
+      $('adv-step').classList.remove('hidden');
+    }
+    $('adv-text').textContent = step.text;
+    if ($('adv-hint')) $('adv-hint').textContent = 'Guided Tour';
+    if ($('adv-skip')) $('adv-skip').classList.remove('hidden');
+    if ($('adv-next')) {
+      $('adv-next').textContent = this.tut === TOUR_STEPS.length - 1 ? 'Start Playing!' : 'Next →';
+      $('adv-next').classList.remove('hidden');
+    }
+    if (!(typeof UI !== 'undefined' && UI.anyModal())) {
+      adv.classList.remove('hidden');
+      void adv.offsetWidth;
+      adv.classList.add('show');
+    }
+    this.syncTutHighlight();
+  },
+  nextTutorial() {
+    if (!this.isTouring()) return;
+    if (this.tut + 1 >= TOUR_STEPS.length) this.finishTour();
+    else this.showTourStep(this.tut + 1);
+  },
+  finishTour() {
+    this.tut = 99;
+    this.queue = [];
+    this.syncTutHighlight();
+    this.hide();
+    saveGame();
+    UI.toast('Tour complete! Build your base and start Battle 1!');
   },
   skipTutorial() {
     this.tut = 99;
-    this.queue = this.queue.filter((q) => !(q.key && q.key.startsWith('tut')));
+    this.queue = [];
     this.syncTutHighlight();
     this.hide();
     saveGame();
     UI.toast('Tutorial skipped. Have fun defending the nest!');
   },
+  replayTutorial() {
+    this.seen = {};
+    this.tut = 0;
+    this.queue = [];
+    if (Game.mode === 'build') setTimeout(() => this.showTourStep(0), 180);
+  },
   say(key, vars = {}, urgent = false) {
+    if (this.isTouring()) return;
     if (!Settings.tips && !key.startsWith('tut')) return;
-    if (['colony', 'leader', 'queen'].includes(key) && this.seen[key]) return;
+    if (['colony', 'leader', 'queen', 'tut_traps'].includes(key) && this.seen[key]) return;
     let text = ADVICE[key] || key;
     for (const k in vars) text = text.replace(`{${k}}`, vars[k]);
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      text = text.replace('Press Start Battle', 'Tap Start Battle');
+    }
+    const meta = ADVICE_META[key] || { speaker: 'queen' };
     if (this.queue.some((q) => q.text === text)) return;
     this.seen[key] = (this.seen[key] || 0) + 1;
-    if (urgent) this.queue.unshift({ key, text }); else this.queue.push({ key, text });
+    const item = { key, text, speaker: meta.speaker };
+    if (urgent) this.queue.unshift(item); else this.queue.push(item);
     if (this.queue.length > 4) this.queue.length = 4;
     this.pump();
   },
   pump() {
-    if (this.showing || !this.queue.length || Game.mode === 'menu') return;
+    if (this.isTouring() || this.showing || !this.queue.length || Game.mode === 'menu') return;
     const now = performance.now() / 1000;
     if (now - this.lastT < 1.2) { setTimeout(() => this.pump(), 1300); return; }
     const m = this.queue.shift();
-    this.showing = true; this.lastT = now;
-    syncQueenPortrait();
+    this.showing = true; this.lastT = now; this.lastMsg = m;
+    const sp = ADVISOR_SPEAKERS[m.speaker] || ADVISOR_SPEAKERS.queen;
+    const adv = $('advisor');
+    clearTimeout(this.closeT);
+    adv.classList.remove('speaker-queen', 'speaker-leader', 'speaker-builder', 'tour-active');
+    adv.classList.add(sp.cls);
+    const img = $('adv-portrait-img') || document.querySelector('#advisor .adv-portrait img');
+    if (img) img.setAttribute('src', speakerPortrait(m.speaker));
+    if ($('adv-name')) $('adv-name').textContent = sp.name;
+    if ($('adv-step')) $('adv-step').classList.add('hidden');
     $('adv-text').textContent = m.text;
-    const skipBtn = $('adv-skip');
-    if (skipBtn) skipBtn.classList.toggle('hidden', !(m.key && m.key.startsWith('tut') && this.tut <= 4));
-    $('advisor').classList.remove('hidden'); void $('advisor').offsetWidth; $('advisor').classList.add('show');
+    if ($('adv-hint')) $('adv-hint').textContent = 'Tap to dismiss';
+    if ($('adv-skip')) $('adv-skip').classList.add('hidden');
+    if ($('adv-next')) $('adv-next').classList.add('hidden');
+    adv.classList.remove('hidden'); void adv.offsetWidth; adv.classList.add('show');
     Audio.sfx('click');
     clearTimeout(this.hideT);
-    this.hideT = setTimeout(() => this.hide(), Math.max(m.key.startsWith('tut') ? 13000 : 4200, m.text.length * (m.key.startsWith('tut') ? 110 : 62)));
+    const dur = Math.max(4800, m.text.length * 68);
+    this.hideT = setTimeout(() => this.hide(), dur);
   },
   hide() {
     clearTimeout(this.hideT);
-    $('advisor').classList.remove('show');
-    setTimeout(() => { $('advisor').classList.add('hidden'); this.showing = false; setTimeout(() => this.pump(), 900); }, 300);
+    clearTimeout(this.closeT);
+    const adv = $('advisor');
+    adv.classList.remove('show', 'tour-active');
+    this.closeT = setTimeout(() => {
+      adv.classList.add('hidden');
+      if ($('adv-step')) $('adv-step').classList.add('hidden');
+      if ($('adv-skip')) $('adv-skip').classList.add('hidden');
+      if ($('adv-next')) $('adv-next').classList.add('hidden');
+      if ($('adv-hint')) $('adv-hint').textContent = 'Tap to dismiss';
+      this.showing = false;
+      setTimeout(() => this.pump(), 900);
+    }, 300);
   },
-  clear() { this.queue = []; this.hide(); },
-  // tutorial progression, checked a few times per second
+  clear() {
+    this.queue = [];
+    this.hide();
+    Tutorial.reposition();
+  },
   tick() {
-    if (Game.mode === 'build' && this.tut === 4 && (Game.nest.level >= 2 || Game.stats.wins >= 2)) this.tut = 5;
+    if (Game.mode !== 'build') { this.syncTutHighlight(); return; }
+    if (this.tut === -1) {
+      if (typeof UI !== 'undefined' && UI.anyModal()) return;
+      this.showTourStep(0);
+      return;
+    }
+    if (this.isTouring()) {
+      const adv = $('advisor');
+      if (adv && !adv.classList.contains('tour-active') && !(typeof UI !== 'undefined' && UI.anyModal())) {
+        this.showTourStep(this.tut);
+        return;
+      }
+      this.syncTutHighlight();
+      return;
+    }
     this.syncTutHighlight();
-    if (Game.mode !== 'build' || this.tut > 4) return this.ambient();
-    const has = (k) => Game.buildings.some((b) => b.type === k);
-    const step = !has('farm') ? 0 : !has('spitter') ? 1 : countOf('wall') < 6 ? 2 : Game.stats.wins < 1 ? 3 : 4;
-    if (step > this.tut || this.tut === -1) { this.tut = step; this.say(`tut${step}`); this.syncTutHighlight(); }
+    return this.ambient();
   },
   ambient() {
-    if (Game.mode !== 'build' || this.showing) return;
+    if (Game.mode !== 'build' || this.showing || this.isTouring()) return;
     const t = performance.now() / 1000;
     if (t - this.lastT < 25) return;
     const N = Game.nest;
+    if (!this.seen.tut_traps && Game.buildings.some((b) => BUILD[b.type] && BUILD[b.type].kind === 'trap')) { this.say('tut_traps'); return; }
     if (N.level < MAX_NEST && Game.coins >= NestCfg.cost(N.level) && (this.seen.nestReady || 0) < 3) { this.say('nestReady'); return; }
     const eco = Game.buildings.filter((b) => isEco(b) && b.state === 'ready');
     if (eco.length && eco.every((b) => b.stored >= prodCap(b) - 1) && (this.seen.farmsFull || 0) < 3) { this.say('farmsFull'); return; }
@@ -4096,7 +4790,8 @@ const Weather = {
   cur: 'spring', left: 2, boltT: 3.5, flashT: 0,
   nightK: 0, targetNight: 0, _previewNight: false, _appliedNightK: -1,
   _curTheme: null, _targetTheme: null, _cTmp: new T3.Color(), _cTmp2: new T3.Color(), _baseShared: null,
-  rainMesh: null, rainPos: null, windMesh: null, windData: null,
+  rainMesh: null, rainPos: null, splashMesh: null, splashData: null, windMesh: null, windData: null,
+  fogMeshes: [], windVel: 0.2, targetWind: 0.2, gustT: 3.5, windGust: 0,
   flyMesh: null, flyData: null, moonMoteMesh: null, moonMoteData: null, pollenMesh: null, pollenData: null,
   _m: new T3.Matrix4(), _q: new T3.Quaternion(), _e: new T3.Euler(), _p: new T3.Vector3(), _s: new T3.Vector3(),
   def() { return this.SEASONS[this.cur] || this.SEASONS.spring; },
@@ -4130,12 +4825,33 @@ const Weather = {
     this.rainPos = Array.from({ length: 320 }, () => ({ x: rand(-900, 900), y: rand(0, 420), z: rand(-900, 900), sp: rand(560, 780) }));
     scene.add(this.rainMesh);
 
+    const spg = new T3.RingGeometry(1.4, 3.8, 10).rotateX(-Math.PI / 2);
+    const spm = new T3.MeshBasicMaterial({ color: 0xcbe8ff, transparent: true, opacity: 0.45, depthWrite: false });
+    this.splashMesh = new T3.InstancedMesh(spg, spm, 80);
+    this.splashMesh.frustumCulled = false; this.splashMesh.visible = false;
+    this.splashData = Array.from({ length: 80 }, () => ({ x: 0, z: 0, life: 0, dur: 0.28 }));
+    this._splashIdx = 0;
+    scene.add(this.splashMesh);
+
     const wg = new T3.BoxGeometry(7, 1.2, 3.6);
     const wm = new T3.MeshBasicMaterial({ color: 0x9ccc55, transparent: true, opacity: 0.65, depthWrite: false });
     this.windMesh = new T3.InstancedMesh(wg, wm, 45);
     this.windMesh.frustumCulled = false; this.windMesh.visible = false;
     this.windData = Array.from({ length: 45 }, () => ({ x: rand(-850, 850), y: rand(12, 160), z: rand(-850, 850), sp: rand(260, 420), ph: rand(0, 6.28) }));
     scene.add(this.windMesh);
+
+    const fogGeo = new T3.PlaneGeometry(920, 480).rotateX(-Math.PI / 2);
+    for (let i = 0; i < 6; i++) {
+      const fm = new T3.MeshBasicMaterial({ map: MODELS.TEX.softGlow, color: 0xbfd8ec, transparent: true, opacity: 0, depthWrite: false });
+      const mesh = new T3.Mesh(fogGeo, fm);
+      const a = (i / 6) * Math.PI * 2;
+      const dist0 = 620 + (i % 2) * 180;
+      mesh.position.set(Math.cos(a) * dist0, 14 + (i % 3) * 14, Math.sin(a) * dist0);
+      mesh.rotation.y = rand(0, 6.28);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.fogMeshes.push({ mesh, mat: fm, bx: mesh.position.x, bz: mesh.position.z, by: mesh.position.y, ph: rand(0, 6.28), sp: rand(0.12, 0.24) });
+    }
 
     const fg = new T3.PlaneGeometry(14, 14).rotateX(-PITCH);
     const fm = new T3.MeshBasicMaterial({ map: MODELS.TEX.softGlow, color: 0xffffff, transparent: true, opacity: 0.0, blending: T3.AdditiveBlending, depthWrite: false });
@@ -4175,12 +4891,17 @@ const Weather = {
     if (!this.rainMesh) return;
     const active = Game.mode === 'battle';
     const rainCap = Quality.level === 2 ? 320 : Quality.level === 1 ? 160 : 75;
+    const splashCap = Quality.level === 2 ? 80 : Quality.level === 1 ? 45 : 20;
     const windCap = Quality.level === 2 ? 45 : Quality.level === 1 ? 26 : 12;
     const flyCap = Quality.level === 2 ? 125 : Quality.level === 1 ? 75 : 32;
     const moteCap = Quality.level === 2 ? 85 : Quality.level === 1 ? 48 : 22;
     const polCap = Quality.level === 2 ? 48 : Quality.level === 1 ? 26 : 12;
     this.rainMesh.count = active && this.cur === 'rain' ? rainCap : 0;
     this.rainMesh.visible = this.rainMesh.count > 0;
+    if (this.splashMesh) {
+      this.splashMesh.count = active && this.cur === 'rain' ? splashCap : 0;
+      this.splashMesh.visible = this.splashMesh.count > 0;
+    }
     this.windMesh.count = active && this.cur === 'rain' ? windCap : 0;
     this.windMesh.visible = this.windMesh.count > 0;
     const showNightParts = this.nightK > 0.01 && (this.isNightFX() || this.targetNight === 0);
@@ -4343,6 +5064,41 @@ const Weather = {
   update(dt) {
     if (!this.rainMesh || Game.mode === 'menu') return;
     const battle = Game.mode === 'battle', t = Game.time;
+    const rainActive = battle && this.cur === 'rain';
+    // Wind sway uniforms & natural storm gusts
+    this.targetWind = rainActive ? 1.05 : (this.isNightFX() ? 0.16 : 0.24);
+    this.windVel = lerp(this.windVel, this.targetWind, Math.min(1, dt * 1.8));
+    this.gustT -= dt;
+    if (this.gustT <= 0) {
+      this.gustT = rainActive ? rand(1.6, 3.8) : rand(4.5, 9.0);
+      this.windGust = rainActive ? rand(0.45, 0.95) : rand(0.12, 0.30);
+    } else {
+      this.windGust = Math.max(0, this.windGust - dt * 0.28);
+    }
+    MODELS.NIGHT_UNIFORMS.uWindTime.value = t;
+    MODELS.NIGHT_UNIFORMS.uWindAmp.value = this.windVel;
+    MODELS.NIGHT_UNIFORMS.uWindGust.value = this.windGust;
+    // Wet ground sheen during rain & dewy night
+    if (groundMesh && groundMesh.material) {
+      const targetRough = rainActive ? 0.42 : this.nightK > 0.3 ? 0.78 : 0.98;
+      if (Math.abs(groundMesh.material.roughness - targetRough) > 0.004) {
+        groundMesh.material.roughness = lerp(groundMesh.material.roughness, targetRough, Math.min(1, dt * 1.5));
+      }
+    }
+    // Perimeter drifting volumetric mist planes
+    if (this.fogMeshes && this.fogMeshes.length) {
+      const targetFogOp = rainActive ? 0.14 : (this.nightK > 0.1 ? 0.11 * this.nightK : 0.035);
+      const fogTint = rainActive ? 0xaecae6 : (this.nightK > 0.3 ? 0x6ea8d8 : 0xf4e4c4);
+      for (const fm of this.fogMeshes) {
+        fm.mat.opacity = lerp(fm.mat.opacity, targetFogOp, Math.min(1, dt * 1.6));
+        fm.mesh.visible = fm.mat.opacity > 0.005;
+        if (fm.mesh.visible) {
+          fm.mat.color.setHex(fogTint);
+          fm.mesh.position.x = fm.bx + Math.sin(t * fm.sp + fm.ph) * 85 - (rainActive ? 45 * Math.sin(t * 0.4 + fm.ph) : 0);
+          fm.mesh.position.z = fm.bz + Math.cos(t * fm.sp * 0.8 + fm.ph) * 65;
+        }
+      }
+    }
     if (this._curTheme && this._targetTheme) {
       const k = Math.min(1, dt * 3.2);
       const c = this._curTheme, tg = this._targetTheme;
@@ -4381,18 +5137,44 @@ const Weather = {
     }
     if (this.rainMesh.visible) {
       const n = this.rainMesh.count;
-      this._e.set(0, 0, -0.24); this._q.setFromEuler(this._e); this._s.set(1, 1, 1);
+      const windSkew = -0.24 - this.windGust * 0.14;
+      this._e.set(0, 0, windSkew); this._q.setFromEuler(this._e); this._s.set(1, 1, 1);
       for (let i = 0; i < n; i++) {
         const r = this.rainPos[i];
         r.y -= r.sp * dt;
-        r.x -= 165 * dt;
+        r.x -= (165 + this.windGust * 120) * dt;
         r.z += 55 * dt;
-        if (r.y < 0) { r.y = 420; r.x = Cam.x + rand(-820, 960); r.z = Cam.z + rand(-780, 760); }
+        if (r.y < 0) {
+          if (this.splashMesh && this.splashMesh.visible && Math.random() < 0.35) {
+            const sp = this.splashData[this._splashIdx % this.splashMesh.count];
+            this._splashIdx++;
+            sp.x = r.x; sp.z = r.z; sp.life = sp.dur;
+          }
+          r.y = 420; r.x = Cam.x + rand(-820, 960); r.z = Cam.z + rand(-780, 760);
+        }
         this._p.set(r.x, r.y, r.z);
         this._m.compose(this._p, this._q, this._s);
         this.rainMesh.setMatrixAt(i, this._m);
       }
       this.rainMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (this.splashMesh && this.splashMesh.visible) {
+      const sn = this.splashMesh.count;
+      this._q.identity();
+      for (let i = 0; i < sn; i++) {
+        const sp = this.splashData[i];
+        if (sp.life > 0) {
+          sp.life = Math.max(0, sp.life - dt);
+          const p = 1 - sp.life / sp.dur;
+          const sz = 0.6 + p * 2.1;
+          this._p.set(sp.x, 1.5, sp.z); this._s.set(sz, 1, sz);
+        } else {
+          this._p.set(0, -40, 0); this._s.set(0.01, 0.01, 0.01);
+        }
+        this._m.compose(this._p, this._q, this._s);
+        this.splashMesh.setMatrixAt(i, this._m);
+      }
+      this.splashMesh.instanceMatrix.needsUpdate = true;
     }
     if (this.windMesh && this.windMesh.visible) {
       const n = this.windMesh.count;
@@ -4813,31 +5595,31 @@ const Story = {
   CHAPTERS: [
     {
       id: 'ch1', num: 1, title: 'Burrow Awakening', unlockBattle: 1, goalBattle: 11, boss: 'Stag Beetle Warlord · Battle 10',
-      img: '/src/assets/images/cutscene_awakening_1796926175886.webp',
+      img: 'src/assets/images/cutscene_awakening_1796926175886.webp',
       text: 'Deep beneath sunlit moss, Queen Myrra awakens the First Brood. Scavenger beetles prowl the clearing edge. Build Honeydew Farms, raise Acid Spitters, and defeat the Stag Beetle Warlord at Battle 10 to secure our roots.',
       coins: 1500, rewardTxt: '+1,500 Coins · Royal War Chest',
     },
     {
       id: 'ch2', num: 2, title: "The Stag's Siege", unlockBattle: 11, goalBattle: 21, boss: 'Hornet Queen · Battle 20',
-      img: '/src/assets/images/cutscene_stag_siege_1796926177259.webp',
+      img: 'src/assets/images/cutscene_stag_siege_1796926177259.webp',
       text: 'The Stag Warlord has fallen, yet the canopy stirs with darker wings. Armored weevils and buzzing wasps descend from every border before the Hornet Queen leads a fierce aerial assault at Battle 20.',
       coins: 3600, rewardTxt: '+3,600 Coins · Colony Tribute',
     },
     {
       id: 'ch3', num: 3, title: 'Tempest of Hornets', unlockBattle: 21, goalBattle: 26, boss: 'Centipede Tyrant · Battle 25',
-      img: '/src/assets/images/cutscene_hornet_storm_1796926178777.webp',
+      img: 'src/assets/images/cutscene_hornet_storm_1796926178777.webp',
       text: 'Monsoon rain and jagged lightning illuminate the jungle perimeter. Recruit your War Leader at Nest Lv 25 and unleash Hero Abilities when the dreaded Centipede Tyrant storms Battle 25.',
       coins: 7500, rewardTxt: '+7,500 Coins · Tempest Reserve',
     },
     {
       id: 'ch4', num: 4, title: 'Tyrant Below the Roots', unlockBattle: 26, goalBattle: 31, boss: 'Dusk Overlord · Battle 30',
-      img: '/src/assets/images/cutscene_tyrant_roots_1796926178464.webp',
+      img: 'src/assets/images/cutscene_tyrant_roots_1796926178464.webp',
       text: 'Beneath the glowing mycelial caves, ancient broodlords rise. Weave Sap Pits with Firefly Lanterns and Glowfly Beacons to shatter the Battle 30 Siege Boss and reclaim the deep caverns.',
       coins: 12000, rewardTxt: '+12,000 Coins · Cavern Spoils',
     },
     {
       id: 'ch5', num: 5, title: 'Crown of RootHold', unlockBattle: 31, goalBattle: 41, boss: 'Citadel Siege · Battle 40',
-      img: '/src/assets/images/cutscene_royal_ascension_1796926179081.webp',
+      img: 'src/assets/images/cutscene_royal_ascension_1796926179081.webp',
       text: 'Dawn breaks over an unconquered golden ant citadel. Hold the walls through Battle 40 and ascend toward Nest Level 100 to crown Queen Myrra eternal sovereign of the forest floor.',
       coins: 22000, rewardTxt: '+22,000 Coins · Sovereign Bounty',
     },
@@ -5146,7 +5928,7 @@ const Daily = {
     setTimeout(() => { this.close(); UI.toast(`${this.GIFTS[st.idx].name}${tag}: +${fmt(amt)} coins`); this.refreshBadge(); }, 900);
   },
   // shown automatically a moment after entering the base
-  maybeAuto() { setTimeout(() => { if (Game.mode === 'build' && this.state().ready && !UI.anyModal()) this.open(); }, 2600); },
+  maybeAuto() { setTimeout(() => { if (Game.mode === 'build' && this.state().ready && !UI.anyModal() && !Advisor.isTouring() && Advisor.tut >= TOUR_STEPS.length) this.open(); }, 2600); },
 };
 
 /* ------------------------------------------------------------------ */
@@ -5182,8 +5964,9 @@ const UI = {
     Platform.onAdStateChange(() => CrazyAds.refreshAdUI());
     $('colony-close').onclick = () => { $('colony').classList.add('hidden'); Platform.syncGameplay(); };
     $('colony').addEventListener('pointerdown', (e) => { if (e.target.id === 'colony') { $('colony').classList.add('hidden'); Platform.syncGameplay(); } });
-    $('advisor').onclick = () => Advisor.hide();
+    $('advisor').onclick = () => { if (!Advisor.isTouring()) Advisor.hide(); };
     if ($('adv-skip')) $('adv-skip').onclick = (e) => { e.stopPropagation(); Audio.sfx('click'); Advisor.skipTutorial(); };
+    if ($('adv-next')) $('adv-next').onclick = (e) => { e.stopPropagation(); Audio.sfx('click'); Advisor.nextTutorial(); };
     $('btn-signin').onclick = () => Leaderboard.signIn();
     // Hero skills, Weather, Story, Quests, Skins
     $('btn-skill-soldier').onclick = () => { Audio.init(); triggerHeroSkill('soldier'); };
@@ -5233,10 +6016,23 @@ const UI = {
     sfx.oninput = () => { Settings.sfx = sfx.value / 100; Audio.applyMute(); saveSettings(); };
     sfx.onchange = () => Audio.sfx('coin');
     num.onchange = () => { Settings.numbers = num.checked; saveSettings(); };
+    if ($('btn-replay-tut')) $('btn-replay-tut').onclick = () => {
+      Audio.sfx('click');
+      $('settings').classList.add('hidden');
+      $('pause').classList.add('hidden');
+      Game.paused = false;
+      Platform.syncGameplay();
+      if (Game.mode === 'menu') {
+        UI.toast('Start or continue your kingdom to replay the tutorial');
+        return;
+      }
+      if (Game.mode !== 'build') { UI.toast('Tutorial can be replayed between battles', true); return; }
+      Advisor.replayTutorial();
+    };
     $('set-quality').querySelectorAll('button').forEach((b) => { b.onclick = () => { Settings.quality = b.dataset.q; saveSettings(); applyQualitySetting(); this.syncSettings(); }; });
-    $('set-done').onclick = () => { $('settings').classList.add('hidden'); if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden'); Platform.syncGameplay(); };
+    $('set-done').onclick = () => { $('settings').classList.add('hidden'); if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden'); Platform.syncGameplay(); Tutorial.reposition(); };
     $('set-mainmenu').onclick = () => { $('settings').classList.add('hidden'); toMainMenu(); };
-    $('controls-done').onclick = () => { $('controls').classList.add('hidden'); if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden'); Platform.syncGameplay(); };
+    $('controls-done').onclick = () => { $('controls').classList.add('hidden'); if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden'); Platform.syncGameplay(); Tutorial.reposition(); };
     // pause
     $('btn-resume').onclick = () => this.closePause();
     $('btn-pause-settings').onclick = () => { $('pause').classList.add('hidden'); this.openSettings('pause'); };
@@ -5275,21 +6071,23 @@ const UI = {
     $('confirm-no').onclick = () => { $('confirm').classList.add('hidden'); this.confirmCb = null; Platform.syncGameplay(); };
     // tabs
     $('shop-tabs').innerHTML = SHOP_TABS.map((t) => `<button data-tab="${t.key}">${t.label}</button>`).join('');
-    $('shop-tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { this.shopTab = b.dataset.tab; Audio.sfx('click'); this.renderShop(); }; });
+    $('shop-tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { this.shopTab = b.dataset.tab; Audio.sfx('tab'); this.renderShop(); Tutorial.reposition(); }; });
   },
   syncSettings() {
-    $('set-music').value = Math.round(Settings.music * 100); $('set-sfx').value = Math.round(Settings.sfx * 100); $('set-numbers').checked = !!Settings.numbers; $('set-tips').checked = Settings.tips !== false;
+    $('set-music').value = Math.round(Settings.music * 100); $('set-sfx').value = Math.round(Settings.sfx * 100);
+    $('set-numbers').checked = !!Settings.numbers; $('set-tips').checked = Settings.tips !== false;
     $('set-quality').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.q === Settings.quality));
   },
-  openSettings(from) { this.settingsFrom = from; this.syncSettings(); $('set-mainmenu').classList.toggle('hidden', from === 'menu'); $('settings').classList.remove('hidden'); Platform.syncGameplay(); Audio.sfx('click'); },
-  openControls(from) { this.settingsFrom = from; $('controls').classList.remove('hidden'); Platform.syncGameplay(); Audio.sfx('click'); },
+  openSettings(from) { this.settingsFrom = from; this.syncSettings(); $('set-mainmenu').classList.toggle('hidden', from === 'menu'); $('settings').classList.remove('hidden'); Platform.syncGameplay(); Audio.sfx('click'); Tutorial.reposition(); },
+  openControls(from) { this.settingsFrom = from; $('controls').classList.remove('hidden'); Platform.syncGameplay(); Audio.sfx('click'); Tutorial.reposition(); },
   openPause() {
     if (Game.mode === 'menu' || Platform.adBusy || CrazyAds._pending) return;
     Game.paused = true;
     this.closeShop(); $('pause').classList.remove('hidden');
+    Tutorial.reposition();
     Platform.syncGameplay();
   },
-  closePause() { $('pause').classList.add('hidden'); $('settings').classList.add('hidden'); $('controls').classList.add('hidden'); Game.paused = Platform.adBusy; Audio.resume(); Platform.syncGameplay(); },
+  closePause() { $('pause').classList.add('hidden'); $('settings').classList.add('hidden'); $('controls').classList.add('hidden'); Game.paused = Platform.adBusy; Audio.resume(); Tutorial.reposition(); Platform.syncGameplay(); },
   bindScroll(el) {
     if (!el) return () => {};
     let scrT = null;
@@ -5324,7 +6122,7 @@ const UI = {
     el.innerHTML = `${coinSpan.replace('coin-ico', 'coin-ico sm')}${fmt(c)}`;
     el.classList.toggle('poor', Game.coins < c);
     const ready = Game.coins >= c && Game.mode === 'build';
-    if (ready && !$('btn-nest').classList.contains('ready') && Game.mode === 'build' && Advisor.tut > 4) Advisor.say('nestReady');
+    if (ready && !$('btn-nest').classList.contains('ready') && Game.mode === 'build' && !Advisor.isTouring() && Advisor.tut >= TOUR_STEPS.length) Advisor.say('nestReady');
     $('btn-nest').classList.toggle('ready', ready);
     $('btn-nest').classList.toggle('battle', Game.mode !== 'build');
     const ico = thumbOf('nest', N.level); if ($('nest-ico').src !== ico) $('nest-ico').src = ico;
@@ -5456,22 +6254,29 @@ const UI = {
       rows.push(['Bite', fmt(def.soldierDmg * lvMul.dmg(L) * nm), canUp ? fmt(def.soldierDmg * lvMul.dmg(nl) * nm) : null]);
     } else if (def.kind === 'eco') {
       const bo = 1 + AntCfg.prodBonus(Game.ants.worker);
-      rows.push(['Coins / min', fmt(ProdCfg.rate(def, L) * bo * 60), canUp ? fmt(ProdCfg.rate(def, nl) * bo * 60) : null]);
+      const em = L >= 10 ? 1.2 : L >= 5 ? 1.1 : 1;
+      const em2 = nl >= 10 ? 1.2 : nl >= 5 ? 1.1 : 1;
+      rows.push(['Coins / min', fmt(ProdCfg.rate(def, L) * bo * em * 60), canUp ? fmt(ProdCfg.rate(def, nl) * bo * em2 * 60) : null]);
       rows.push(['Storage', fmt(ProdCfg.cap(def, L)), canUp ? fmt(ProdCfg.cap(def, nl)) : null]);
       rows.push(['Stored', fmt(b.stored)]);
     } else if (b.type === 'granary') {
-      rows.push(['Battle reward', `+${Math.round(BuffCfg.granary(L) * 100)}%`, canUp ? `+${Math.round(BuffCfg.granary(nl) * 100)}%` : null]);
+      const gBonus = (lv) => BuffCfg.granary(lv) + (lv >= 5 ? 0.04 : 0) + (lv >= 10 ? 0.06 : 0);
+      rows.push(['Battle reward', `+${Math.round(gBonus(L) * 100)}%`, canUp ? `+${Math.round(gBonus(nl) * 100)}%` : null]);
     } else if (b.type === 'dew') {
-      rows.push(['Healing / s', fmt(BuffCfg.dew(L)), canUp ? fmt(BuffCfg.dew(nl)) : null]);
+      const dHeal = (lv) => BuffCfg.dew(lv) * (lv >= 10 ? 1.25 : 1);
+      rows.push(['Healing / s', fmt(dHeal(L)), canUp ? fmt(dHeal(nl)) : null]);
     } else if (b.type === 'brood') {
-      rows.push(['Soldier power', `+${Math.round(BuffCfg.brood(L) * 100)}%`, canUp ? `+${Math.round(BuffCfg.brood(nl) * 100)}%` : null]);
+      const bPow = (lv) => BuffCfg.brood(lv) + (lv >= 5 ? 0.04 : 0) + (lv >= 10 ? 0.06 : 0);
+      rows.push(['Soldier power', `+${Math.round(bPow(L) * 100)}%`, canUp ? `+${Math.round(bPow(nl) * 100)}%` : null]);
       rows.push(['Swarm recharge', `-${Math.round(12 * L)}%`, canUp ? `-${Math.round(12 * nl)}%` : null]);
     } else if (b.type === 'jelly') {
-      rows.push(['Damage and coins', `+${Math.round(BuffCfg.jelly(L) * 100)}%`, canUp ? `+${Math.round(BuffCfg.jelly(nl) * 100)}%` : null]);
+      const jPow = (lv) => BuffCfg.jelly(lv) + (lv >= 5 ? 0.03 : 0) + (lv >= 10 ? 0.05 : 0);
+      rows.push(['Damage and coins', `+${Math.round(jPow(L) * 100)}%`, canUp ? `+${Math.round(jPow(nl) * 100)}%` : null]);
     } else if (b.type === 'lighttower') {
-      const bonus = Math.round((def.aura + 0.02 * (L - 1)) * 100), nlBonus = Math.round((def.aura + 0.02 * (nl - 1)) * 100);
-      rows.push(['Light radius', Math.round(lightRadiusOf(b)), canUp ? Math.round(def.radius + (nl - 1) * 14) : null]);
-      rows.push(['Night aura dmg', `+${bonus}%`, canUp ? `+${nlBonus}%` : null]);
+      const ltBonus = (lv) => Math.round((def.aura + 0.02 * (lv - 1) + (lv >= 10 ? 0.06 : 0)) * 100);
+      const ltRad = (lv) => Math.round(def.radius + (lv - 1) * 14 + (lv >= 5 ? 25 : 0));
+      rows.push(['Light radius', ltRad(L), canUp ? ltRad(nl) : null]);
+      rows.push(['Night aura dmg', `+${ltBonus(L)}%`, canUp ? `+${ltBonus(nl)}%` : null]);
       rows.push(['Lantern state', typeof Weather !== 'undefined' && Weather.isNightFX() ? 'Lit · Empowering' : 'Auto-lights at Night']);
     } else if (b.type === 'spore') {
       rows.push(['Cloud damage / s', fmt(def.dps * lvMul.dmg(L)), canUp ? fmt(def.dps * lvMul.dmg(nl)) : null]); rows.push(['Lasts', `${(def.duration * (1 + 0.12 * (L - 1))).toFixed(1)}s`]);
@@ -5479,7 +6284,10 @@ const UI = {
       rows.push([b.type === 'snap' ? 'Bite damage' : 'Damage', fmt(def.dmg * lvMul.dmg(L)), canUp ? fmt(def.dmg * lvMul.dmg(nl)) : null]);
       if (b.type === 'ember') rows.push(['Burn / s', fmt(def.burn * lvMul.dmg(L))]);
       if (b.type === 'web') rows.push(['Holds flyers', `${(def.stun * (1 + 0.1 * (L - 1))).toFixed(1)}s`]);
-      if (b.type === 'amberspike') rows.push(['Strikes', def.charges]);
+      if (b.type === 'amberspike') {
+        const sc = (lv) => def.charges + (lv >= 5 ? 1 : 0) + (lv >= 10 ? 1 : 0);
+        rows.push(['Strikes', sc(L), canUp && sc(nl) > sc(L) ? sc(nl) : null]);
+      }
       rows.push(['Targets', def.air ? 'Flyers only' : 'Ground only']);
     } else if (b.type === 'thorn') {
       rows.push(['Burst damage', fmt(def.dmg * lvMul.dmg(L)), canUp ? fmt(def.dmg * lvMul.dmg(nl)) : null]);
@@ -5487,7 +6295,14 @@ const UI = {
       rows.push(['Slow', `${Math.round((1 - def.slow) * 100)}%`]); rows.push(['Lasts', `${Math.round(def.duration + (L - 1) * 1.5)}s`, canUp ? `${Math.round(def.duration + L * 1.5)}s` : null]);
     }
     $('p-stats').innerHTML = this.statRows(rows);
-    $('p-unlocks').innerHTML = '';
+    const perkTick = '<svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+    const perks = wall ? [[3, 'Stone Plinths & Corner Piers'], [5, 'Battlement Parapet Caps'], [6, 'Heavy Fortified Buttress'], [8, 'Parapet Spikes & Crests']] : (BLD_PERKS[b.type] || []);
+    $('p-unlocks').innerHTML = perks.length
+      ? `<div class="ul-head">Upgrade Milestones</div><ul>${perks.map(([lv, desc]) => {
+        const active = L >= lv;
+        return `<li class="${active ? 'new' : 'next-perk'}">${active ? perkTick : ''}<span class="perk-tag">${wall ? `T${lv}` : `Lv ${lv}`}</span>${desc}</li>`;
+      }).join('')}</ul>`
+      : '';
     const acts = [];
     const busy = b.state !== 'ready', build = Game.mode === 'build';
     if (def.kind === 'eco') acts.push(`<button class="collect-btn" data-a="collect" ${b.stored < 1 ? 'disabled' : ''}>Collect ${fmt(b.stored)} coins</button>`);
@@ -5506,6 +6321,7 @@ const UI = {
     $('p-actions').innerHTML = acts.join('');
     $('p-actions').querySelectorAll('button').forEach((el) => { el.onclick = () => panelAction(el.dataset.a); });
     $('panel').classList.remove('hidden');
+    Tutorial.reposition();
   },
   openNestPanel() {
     const N = Game.nest, L = N.level, max = L >= MAX_NEST, nl = L + 1;
@@ -5544,8 +6360,9 @@ const UI = {
     $('p-actions').innerHTML = `<button class="btn-primary" data-a="nestup" ${Game.mode !== 'build' ? 'disabled' : ''}>${max ? `Royal Rank ${Game.royal + 1}` : `Upgrade to Lv ${nl}`} <span class="pc">${coinSpan}<span class="${Game.coins < c ? 'cost-x' : ''}">${fmt(c)}</span></span></button>`;
     $('p-actions').querySelectorAll('button').forEach((el) => { el.onclick = () => panelAction(el.dataset.a); });
     $('panel').classList.remove('hidden');
+    Tutorial.reposition();
   },
-  closePanel() { $('panel').classList.add('hidden'); this.panelFor = null; Game.selected = null; },
+  closePanel() { $('panel').classList.add('hidden'); this.panelFor = null; Game.selected = null; Tutorial.reposition(); },
   /* ---------- shop ---------- */
   openShop() {
     if (Game.mode !== 'build') return;
@@ -5554,6 +6371,7 @@ const UI = {
     this.renderShop();
     $('shop').classList.remove('hidden');
     Advisor.syncTutHighlight();
+    setTimeout(() => Tutorial.reposition(), 240);
     CrazyAds.refreshAdUI();
     Platform.syncGameplay();
   },
@@ -5596,6 +6414,7 @@ const UI = {
     if (this.shopEdges) requestAnimationFrame(this.shopEdges);
     $('shop-grid').querySelectorAll('button.item').forEach((el) => { el.onclick = () => { const k = el.dataset.k; const c = canBuildType(k); if (!c.ok) { this.toast(c.why, true); Audio.sfx('deny'); return; } if (Game.coins < BUILD[k].cost) { this.toast(`Need ${fmt(BUILD[k].cost)} coins`, true); this.flashShort(); Audio.sfx('deny'); return; } Audio.sfx('click'); this.closeShop(); selectBuildType(k); }; });
     $('shop-grid').querySelectorAll('div.item[data-tier]').forEach((el) => { el.onclick = () => { const t = +el.dataset.tier; if (t > NestCfg.wallMaxTier(L)) { this.toast(`Grow the nest to unlock ${WALL_TIERS[t - 1].name}`, true); return; } const w = Game.buildings.find((b) => b.type === 'wall' && b.level === t - 1); if (!w) { this.toast(`Place or upgrade walls to Tier ${t - 1} first`, true); return; } this.closeShop(); selectStructure(w); }; });
+    Tutorial.reposition();
   },
   showResult(won, d) {
     CrazyAds.resRewardClaimed = false;
@@ -5679,22 +6498,23 @@ function updateGhost(p) {
   if (v.ok && !P.move) { const c = canBuildType(type); if (!c.ok) v = c; else if (Game.coins < BUILD[type].cost) v = { ok: false, why: `Need ${fmt(BUILD[type].cost)} coins` }; }
   g.ok = v.ok; g.why = v.ok ? '' : v.why;
 }
-function pickAt(p) {
+function pickAt(p, touch = false) {
   // first: exact cell on the ground
   const c = cellOf(p.x, p.y);
   let hit = inGrid(c.gx, c.gy) ? slot[idx(c.gx, c.gy)] : null;
   if (hit) return hit;
   // then: screen-space near tall models
+  const rExtra = touch ? 12 : 0;
   let best = Infinity;
   for (const b of Game.buildings) {
     if (b.type === 'wall' || BUILD[b.type].kind === 'trap') continue;
     const s1 = toScreen(b.x, b.y, 40);
     const d = Math.hypot(p.sx - s1.sx, p.sy - s1.sy);
-    if (d < 34 / Cam.zoom && d < best) { best = d; hit = b; }
+    if (d < (34 + rExtra) / Cam.zoom && d < best) { best = d; hit = b; }
   }
   if (hit) return hit;
   const sN = toScreen(NEST.x, NEST.y, MODELS.NEST_HT[nestTier - 1] * 0.5);
-  if (Math.hypot(p.sx - sN.sx, p.sy - sN.sy) < 90 / Cam.zoom) return Game.nest;
+  if (Math.hypot(p.sx - sN.sx, p.sy - sN.sy) < (90 + rExtra) / Cam.zoom) return Game.nest;
   return null;
 }
 function bresenham(a, b, fn) {
@@ -5718,16 +6538,29 @@ function paintWall(gx, gy) {
   if (b) UI.refreshChip();
   return !!b;
 }
-const Ptr = { down: false, id: null, sx: 0, sy: 0, moved: false, panX: 0, panZ: 0, painting: false, lastCell: null, pts: new Map(), pinch: 0, pinchUser: 1 };
+const Ptr = { down: false, id: null, sx: 0, sy: 0, moved: false, panX: 0, panZ: 0, painting: false, lastCell: null, pts: new Map(), pinch: 0, pinchUser: 1, suppressTap: false };
+function resetPointerState() {
+  Ptr.down = false; Ptr.id = null; Ptr.painting = false; Ptr.moved = false; Ptr.pinch = 0; Ptr.suppressTap = false; Ptr.lastCell = null;
+  Ptr.pts.clear();
+  document.body.classList.remove('grabbing');
+  if (typeof Game !== 'undefined' && Game.ghost && !Game.placing) Game.ghost.visible = false;
+}
 function onDown(ev) {
   if (Game.mode === 'menu' || UI.anyModal()) return;
   Audio.init();
   Ptr.pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-  if (Ptr.pts.size === 2) { const [a, b] = [...Ptr.pts.values()]; Ptr.pinch = Math.hypot(a.x - b.x, a.y - b.y); Ptr.pinchUser = Cam.user; Ptr.painting = false; Ptr.moved = true; return; }
+  if (Ptr.pts.size === 2) {
+    const [a, b] = [...Ptr.pts.values()];
+    Ptr.pinch = Math.hypot(a.x - b.x, a.y - b.y);
+    Ptr.pinchUser = Cam.user;
+    Ptr.painting = false; Ptr.moved = true; Ptr.suppressTap = true;
+    document.body.classList.remove('grabbing');
+    return;
+  }
   if (ev.button === 2) { if (Game.placing) cancelPlacing(); else UI.closePanel(); return; }
-  Ptr.down = true; Ptr.id = ev.pointerId; Ptr.sx = ev.clientX; Ptr.sy = ev.clientY; Ptr.moved = false;
+  Ptr.down = true; Ptr.id = ev.pointerId; Ptr.sx = ev.clientX; Ptr.sy = ev.clientY; Ptr.moved = false; Ptr.suppressTap = false;
   Ptr.panX = Cam.tx; Ptr.panZ = Cam.tz;
-  canvas3d.setPointerCapture && canvas3d.setPointerCapture(ev.pointerId);
+  try { canvas3d.setPointerCapture && canvas3d.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
   const p = toWorld(ev);
   if (Game.placing) {
     updateGhost(p);
@@ -5739,7 +6572,12 @@ function onDown(ev) {
 }
 function onMove(ev) {
   if (Ptr.pts.has(ev.pointerId)) Ptr.pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-  if (Ptr.pts.size === 2 && Ptr.pinch) { const [a, b] = [...Ptr.pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); Cam.user = clamp(Ptr.pinchUser * Ptr.pinch / Math.max(20, d), 0.45, 1.6); return; }
+  if (Ptr.pts.size === 2 && Ptr.pinch) {
+    const [a, b] = [...Ptr.pts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    Cam.user = clamp(Ptr.pinchUser * Ptr.pinch / Math.max(20, d), 0.45, 1.6);
+    return;
+  }
   if (Game.mode === 'menu' || UI.anyModal()) return;
   const p = toWorld(ev);
   if (Game.placing && (!Ptr.down || Ptr.painting || ev.pointerType !== 'mouse' || Game.placing.move)) updateGhost(p);
@@ -5750,8 +6588,9 @@ function onMove(ev) {
     return;
   }
   const dx = ev.clientX - Ptr.sx, dy = ev.clientY - Ptr.sy;
-  if (!Ptr.moved && Math.hypot(dx, dy) > 6) Ptr.moved = true;
-  if (Ptr.moved && !(Game.placing && ev.pointerType !== 'mouse' && !Game.placing.move && false)) {
+  const slop = ev.pointerType === 'mouse' ? 6 : 10;
+  if (!Ptr.moved && Math.hypot(dx, dy) > slop) Ptr.moved = true;
+  if (Ptr.moved) {
     if (Game.placing && ev.pointerType !== 'mouse') return;   // on touch, dragging moves the ghost
     document.body.classList.add('grabbing');
     const k = Cam.zoom / SCALE;
@@ -5760,13 +6599,27 @@ function onMove(ev) {
   }
 }
 function onUp(ev) {
+  const cancelled = ev.type === 'pointercancel';
   document.body.classList.remove('grabbing');
   Ptr.pts.delete(ev.pointerId);
+  const wasPinch = Ptr.pinch > 0;
   if (Ptr.pts.size < 2) Ptr.pinch = 0;
+  // Seamless 2-finger pinch -> 1-finger pan handoff without camera jump or accidental tap/place
+  if (wasPinch && Ptr.pts.size === 1) {
+    const [remId, remPt] = [...Ptr.pts.entries()][0];
+    Ptr.id = remId; Ptr.sx = remPt.x; Ptr.sy = remPt.y;
+    Ptr.panX = Cam.tx; Ptr.panZ = Cam.tz;
+    Ptr.moved = true; Ptr.suppressTap = true;
+    Ptr.painting = false;
+    Ptr.down = !Game.placing || Game.placing.type !== 'wall';
+    return;
+  }
   if (!Ptr.down || ev.pointerId !== Ptr.id) return;
   Ptr.down = false;
   const wasPaint = Ptr.painting; Ptr.painting = false;
+  const suppressTap = Ptr.suppressTap; Ptr.suppressTap = false;
   if (wasPaint) { queueSave(); return; }
+  if (cancelled || suppressTap) return;
   if (Game.mode === 'menu' || UI.anyModal()) return;
   const p = toWorld(ev);
   const P = Game.placing;
@@ -5780,7 +6633,7 @@ function onUp(ev) {
     return;
   }
   if (Ptr.moved) return;
-  const hit = pickAt(p);
+  const hit = pickAt(p, ev.pointerType !== 'mouse');
   if (!hit) { UI.closePanel(); return; }
   if (hit === Game.nest) { selectNest(); return; }
   if (isEco(hit) && Game.mode === 'build' && hit.state === 'ready' && hit.stored >= 1) { collectFarm(hit); UI.openPanel(hit); return; }
@@ -5790,6 +6643,7 @@ canvas3d.addEventListener('pointerdown', onDown);
 window.addEventListener('pointermove', onMove);
 window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
+window.addEventListener('blur', resetPointerState);
 canvas3d.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas3d.addEventListener('pointerleave', () => { if (!Ptr.down) Game.ghost.visible = false; });
 canvas3d.addEventListener('wheel', (ev) => { ev.preventDefault(); if (Game.mode === 'menu') return; Cam.user = clamp(Cam.user * (ev.deltaY > 0 ? 1.1 : 1 / 1.1), 0.45, 1.6); }, { passive: false });
@@ -5835,9 +6689,11 @@ window.addEventListener('keydown', (ev) => {
   else if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter' || k === ' ') {
     if (!(ev.target && ev.target.tagName === 'BUTTON')) {
       ev.preventDefault();
-      if (Game.mode === 'build') startBattle();
+      if (Game.mode === 'build' && Advisor.isTouring()) Advisor.nextTutorial();
+      else if (Game.mode === 'build') startBattle();
     }
   }
+  else if (code === 'ArrowRight' && Game.mode === 'build' && Advisor.isTouring()) { ev.preventDefault(); Advisor.nextTutorial(); }
   else if (code === 'Digit1' || code === 'Numpad1' || k === '1') triggerHeroSkill('soldier');
   else if (code === 'Digit2' || code === 'Numpad2' || k === '2') triggerHeroSkill('leader');
   else if (code === 'Digit3' || code === 'Numpad3' || k === '3') triggerHeroSkill('queen');
@@ -5854,7 +6710,8 @@ window.addEventListener('keydown', (ev) => {
 /* 17. Game flow                                                        */
 /* ------------------------------------------------------------------ */
 function clearWorld() {
-  for (const b of Game.buildings) { if (b.obj) disposeObj(b.obj); if (b.rubble) scene.remove(b.rubble); for (const s of b.soldiers) scene.remove(s.obj); }
+  for (const b of Game.buildings) { BuildFX.clear(b); if (b.obj) disposeObj(b.obj); if (b.rubble) scene.remove(b.rubble); for (const s of b.soldiers) scene.remove(s.obj); }
+  for (const d of (Game.destroying || [])) if (d.obj) disposeObj(d.obj);
   for (const e of Game.enemies) disposeObj(e.obj);
   for (const s of Game.shots) scene.remove(s.obj);
   for (const w of Game.workers) scene.remove(w.obj);
@@ -5862,7 +6719,7 @@ function clearWorld() {
   if (Game.nest) for (const s of Game.nest.soldiers) scene.remove(s.obj);
   for (const u of [Game.hero, Game.queen]) if (u) scene.remove(u.obj);
   Game.hero = null; Game.queen = null;
-  Object.assign(Game, { buildings: [], enemies: [], shots: [], floaters: [], workers: [], jobs: [], corpses: [], spawnQueue: [], battleStats: null, placing: null, selected: null, pulseCd: 0, skills: { soldier: 0, leader: 0, queen: 0 }, buffTimers: { soldierRally: 0 }, shake: 0, speed: 1 });
+  Object.assign(Game, { buildings: [], destroying: [], enemies: [], shots: [], floaters: [], workers: [], jobs: [], corpses: [], spawnQueue: [], battleStats: null, placing: null, selected: null, pulseCd: 0, skills: { soldier: 0, leader: 0, queen: 0 }, buffTimers: { soldierRally: 0 }, shake: 0, speed: 1 });
   $('btn-speed').textContent = '1×';
   clearGhost();
 }
@@ -5910,6 +6767,7 @@ function loadWorld(d) {
   Platform.syncGameplay();
   Audio.init();
   afterPowerChange();
+  syncVisuals(); renderer.render(scene, camera);
   setTimeout(() => Advisor.tick(), 2600);
   Daily.maybeAuto();
 }
@@ -5917,7 +6775,7 @@ function newGame() {
   Store.del(SAVE_KEY);
   loadWorld(null);
   saveGame();
-  setTimeout(() => UI.banner('Build Mode', 'Open the Shop, place defenses, then press Start Battle'), 300);
+  setTimeout(() => UI.banner('Build Mode', 'Open the Shop, place defenses, then press Start Battle'), 1050);
   Advisor.tut = -1;
 }
 function continueGame() {
@@ -5964,6 +6822,7 @@ function render() {
   if (Game.mode === 'menu' && !Loading.shown) return;
   if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isCovered()) return;
   syncVisuals(); renderer.render(scene, camera); drawOverlay();
+  if (Game.mode === 'build' && Advisor.isTouring()) Tutorial.reposition();
 }
 let last = performance.now(), acc = 0, hudT = 0, fpsFrames = 0, fpsT = 0;
 function frame(now) {
@@ -5979,15 +6838,6 @@ function frame(now) {
     if (steps >= 12) acc = 0;
     render();
     if (typeof WeatherAudio !== 'undefined') WeatherAudio.update(dt);
-    if (typeof BorderLeavesController !== 'undefined') {
-      const showBorder = Game.mode !== 'menu' && (typeof Loading === 'undefined' || !Loading.shown);
-      BorderLeavesController.setVisible(showBorder);
-      if (showBorder) {
-        const nk = typeof Weather !== 'undefined' ? Weather.nightK : 0;
-        const wind = Game.mode === 'battle' && typeof Weather !== 'undefined' && Weather.cur === 'rain' ? 2.15 : 1;
-        BorderLeavesController.update(dt, { nightK: nk, wind });
-      }
-    }
     hudT += dt;
     if (hudT > 0.12) { hudT = 0; tickHud(); Platform.syncGameplay(); }
     fpsFrames++; fpsT += dt;
@@ -6011,6 +6861,7 @@ function tickHud() {
   if (Game.mode === 'menu') return;
   UI.refreshHeart();
   advT += 0.12; if (advT > 1.5) { advT = 0; Advisor.tick(); }
+  if (Game.mode === 'build' && Advisor.isTouring()) Advisor.syncTutHighlight();
   if (Game.mode === 'battle') {
     UI.refreshRaiders();
     const pct = Game.pulseCd > 0 ? (1 - Game.pulseCd / Math.max(15, PULSE_CD * (1 - 0.12 * (Game.buffs.pulse || 0)))) * 100 : 100;
@@ -6058,14 +6909,45 @@ window.__roothold = { Game, BUILD, NestCfg, BattleCfg, ENEMY, WALL_TIERS, WallCf
 /* 20. Boot                                                             */
 /* ------------------------------------------------------------------ */
 function loadImage(src) { return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
-function checkRotate() { const portrait = window.innerHeight > window.innerWidth * 1.1 && Math.min(window.innerWidth, window.innerHeight) < 700; $('rotate').classList.toggle('hidden', !portrait); }
+function checkRotate() {
+  const { vw, vh } = getViewportSize();
+  const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const portrait = vh > vw * 1.08 && Math.min(vw, vh) < 580 && isCoarse;
+  const showOverlay = portrait && Platform.environment !== 'crazygames';
+  $('rotate').classList.toggle('hidden', !showOverlay);
+  if (portrait) {
+    resetPointerState();
+    if (typeof Game !== 'undefined' && Game.mode === 'battle' && !Game.paused && !Platform.adBusy) {
+      Game._rotatePaused = true;
+      Game.paused = true;
+      Platform.syncGameplay();
+    }
+  } else if (typeof Game !== 'undefined' && Game._rotatePaused) {
+    Game._rotatePaused = false;
+    const pauseOpen = $('pause') && !$('pause').classList.contains('hidden');
+    Game.paused = Platform.adBusy || !!pauseOpen;
+    Platform.syncGameplay();
+  }
+}
+function handleViewportChange() {
+  resize();
+  checkRotate();
+  if (typeof Tutorial !== 'undefined') Tutorial.reposition();
+}
 (async function boot() {
   loadSettings();
   if (Settings.quality === 'low') Quality.level = 0;
-  resize(); checkRotate();
-  window.addEventListener('resize', () => { resize(); checkRotate(); });
+  handleViewportChange();
+  window.addEventListener('resize', handleViewportChange, { passive: true });
+  window.addEventListener('orientationchange', () => {
+    resetPointerState();
+    handleViewportChange();
+    setTimeout(handleViewportChange, 120);
+    setTimeout(handleViewportChange, 360);
+  }, { passive: true });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportChange, { passive: true });
   UI.init();
-  const sdkReady = Platform.init().then(() => { Platform.loadingStart(); });
+  const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); });
   buildGround(null);
   buildDecor();
   WallRender.init();
@@ -6073,7 +6955,7 @@ function checkRotate() { const portrait = window.innerHeight > window.innerWidth
   applyQualitySetting();
   requestAnimationFrame(frame);
   Loading.set(15, 'The colony is waking up...');
-  const homeArt = ['bg', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 6)));
+  const homeArt = ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
   const img = await loadImage('assets/ground.webp');
   if (img) buildGround(img);
   Loading.set(Loading.p + 8, 'Painting the kingdom...');
@@ -6091,16 +6973,13 @@ function checkRotate() { const portrait = window.innerHeight > window.innerWidth
   showMenu();
   Loading.close();
 })();
-// phones/tablets outside CrazyGames: go full screen and lock to landscape
-function goFull() {
-  if (IS_CRAZY || !matchMedia('(pointer: coarse)').matches) return;
-  const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!rq || document.fullscreenElement) return;
-  try { const p = rq.call(el); if (p && p.then) p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (e) { /* not allowed */ }
-}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && Game.mode !== 'menu') { saveGame(); if (Game.mode === 'battle' && !Game.paused) UI.openPause(); }
-  else if (!document.hidden && !Platform.adBusy) Audio.resume();
+  if (document.hidden) {
+    resetPointerState();
+    if (Game.mode !== 'menu') { saveGame(); if (Game.mode === 'battle' && !Game.paused) UI.openPause(); }
+  } else if (!Platform.adBusy) {
+    Audio.resume();
+  }
 });
 window.addEventListener('beforeunload', () => { if (Game.mode !== 'menu') saveGame(); });
 setInterval(() => { if (Game.mode === 'build') saveGame(); }, 15000);

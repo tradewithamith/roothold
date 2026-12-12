@@ -35,28 +35,81 @@ const MODELS = (() => {
     GEO.wing = new T.ShapeGeometry(s, 6).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
   })();
 
-  /* ---------- Starlight Night Moonlit Rim Shader Hook ---------- */
-  const NIGHT_UNIFORMS = { uNightK: { value: 0 } };
+  /* ---------- Starlight Night Moonlit Rim & Wind Sway Shader Hooks ---------- */
+  const NIGHT_UNIFORMS = {
+    uNightK: { value: 0 },
+    uWindTime: { value: 0 },
+    uWindAmp: { value: 0.32 },
+    uWindGust: { value: 0.0 },
+  };
+  function _bindShaderHooks(m) {
+    const rim = m.userData.nightRim;
+    const wind = m.userData.windSway;
+    const key = `roothold_${wind ? 'w' + wind.mode : ''}_${rim ? 'r' : ''}_v2`;
+    m.customProgramCacheKey = () => key;
+    m.onBeforeCompile = (shader) => {
+      if (wind) {
+        shader.uniforms.uWindTime = NIGHT_UNIFORMS.uWindTime;
+        shader.uniforms.uWindAmp = NIGHT_UNIFORMS.uWindAmp;
+        shader.uniforms.uWindGust = NIGHT_UNIFORMS.uWindGust;
+        shader.uniforms.uWindStr = { value: wind.str };
+        const disp = wind.mode === 'leaf'
+          ? `
+#ifdef USE_INSTANCING
+  vec4 _wp = instanceMatrix * vec4(transformed, 1.0);
+#else
+  vec4 _wp = vec4(transformed, 1.0);
+#endif
+  float _ph = _wp.x * 0.017 + _wp.z * 0.013;
+  float _bend = clamp(length(position.xz) * 0.9, 0.0, 1.5);
+  float _sway = sin(uWindTime * (1.85 + uWindGust * 1.4) + _ph) * 0.55 + sin(uWindTime * 3.7 + _ph * 1.9) * 0.25;
+  transformed.y += (_sway + uWindGust * 0.35) * uWindAmp * uWindStr * _bend * 0.16;
+  transformed.z += cos(uWindTime * 2.1 + _ph) * uWindAmp * uWindStr * _bend * 0.10;
+`
+          : `
+#ifdef USE_INSTANCING
+  vec4 _wp = instanceMatrix * vec4(transformed, 1.0);
+#else
+  vec4 _wp = vec4(transformed, 1.0);
+#endif
+  float _ph = _wp.x * 0.019 + _wp.z * 0.014;
+  float _h = clamp(position.y, 0.0, 1.5);
+  float _gust = sin(uWindTime * (1.9 + uWindGust * 1.6) + _ph) + 0.4 * sin(uWindTime * 4.1 + _ph * 2.1);
+  float _dirPush = (0.35 + 0.65 * _gust) * uWindAmp * uWindStr * _h * _h;
+  transformed.x -= _dirPush * 0.28;
+  transformed.z += _dirPush * 0.12;
+`;
+        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform float uWindGust;\nuniform float uWindStr;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + disp);
+      }
+      if (rim) {
+        shader.uniforms.uNightK = NIGHT_UNIFORMS.uNightK;
+        shader.uniforms.uNightRimCol = { value: rim.color };
+        shader.uniforms.uNightRimStr = { value: rim.str };
+        shader.fragmentShader = 'uniform float uNightK;\nuniform vec3 uNightRimCol;\nuniform float uNightRimStr;\n' +
+          shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\nif (uNightK > 0.001) {\n  vec3 _nv = normalize(vViewPosition);\n  float _fres = pow(1.0 - clamp(dot(normal, _nv), 0.0, 1.0), 2.3);\n  float _top = smoothstep(-0.35, 0.78, normal.y * 0.58 + normal.x * 0.24 - normal.z * 0.2);\n  totalEmissiveRadiance += uNightRimCol * (_fres * (0.36 + 0.64 * _top) * uNightRimStr * uNightK);\n}'
+          );
+      }
+    };
+    m.needsUpdate = true;
+  }
   function attachNightRim(m, strength = 0.3, rimHex = 0x7cd4ff) {
     if (!m || !m.isMeshStandardMaterial) return m;
     if (m.userData.nightRim) {
       m.userData.nightRim.str = Math.max(m.userData.nightRim.str, strength);
       m.userData.nightRim.color.setHex(rimHex);
-      return m;
+    } else {
+      m.userData.nightRim = { str: strength, color: new T.Color(rimHex) };
     }
-    const rim = { str: strength, color: new T.Color(rimHex) };
-    m.userData.nightRim = rim;
-    m.customProgramCacheKey = () => 'roothold_night_rim_v1';
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uNightK = NIGHT_UNIFORMS.uNightK;
-      shader.uniforms.uNightRimCol = { value: rim.color };
-      shader.uniforms.uNightRimStr = { value: rim.str };
-      shader.fragmentShader = 'uniform float uNightK;\nuniform vec3 uNightRimCol;\nuniform float uNightRimStr;\n' +
-        shader.fragmentShader.replace(
-          '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\nif (uNightK > 0.001) {\n  vec3 _nv = normalize(vViewPosition);\n  float _fres = pow(1.0 - clamp(dot(normal, _nv), 0.0, 1.0), 2.3);\n  float _top = smoothstep(-0.35, 0.78, normal.y * 0.58 + normal.x * 0.24 - normal.z * 0.2);\n  totalEmissiveRadiance += uNightRimCol * (_fres * (0.36 + 0.64 * _top) * uNightRimStr * uNightK);\n}'
-        );
-    };
+    _bindShaderHooks(m);
+    return m;
+  }
+  function attachWindSway(m, strength = 1.0, mode = 'stem') {
+    if (!m || !m.isMeshStandardMaterial) return m;
+    m.userData.windSway = { str: strength, mode };
+    _bindShaderHooks(m);
     return m;
   }
 
@@ -170,45 +223,45 @@ const MODELS = (() => {
   /* ---------- Skin Designs (Nest & Heroes: unique 3D geometry + concept art) ---------- */
   const SKINS = {
     nest: {
-      default: { name: 'Sunlit Burrow', desc: 'Classic forest soil, woven oak-leaf shingles, timber palisade, and amber sanctuary spire.', cost: 0, minNestLv: 1, art: '/src/assets/images/skin_nest_default_1796931413332.webp', features: 'Oak Leaf Shingles · Timber Palisade · Amber Spire', swatch: ['#6a4a2c', '#f4b43e', '#5f9a34'],
+      default: { name: 'Sunlit Burrow', desc: 'Classic forest soil, woven oak-leaf shingles, timber palisade, and amber sanctuary spire.', cost: 0, minNestLv: 1, art: 'src/assets/images/skin_nest_default_1796931413332.webp', features: 'Oak Leaf Shingles · Timber Palisade · Amber Spire', swatch: ['#6a4a2c', '#f4b43e', '#5f9a34'],
         dirt: 0x6a4a2c, dirtDark: 0x3c2815, leaf1: 0x5f9a34, leaf2: 0x88b43c, stone: 0x8d8a84, stoneDark: 0x5f5c58, banner: 0xb5301c, crystal: 0x9fe2ff, crystalE: 0x2a8ac0, amber: 0xf4b43e, amberE: 0xc46a0a, gold: 0xe8b24a },
-      amber: { name: 'Amber Citadel', desc: 'Gilded sandstone arches, four sunlit amber obelisks, and a radiant solar dome.', cost: 18000, minNestLv: 14, unlockHint: 'Unlocks at Nest Lv 14 · 18K Coins', art: '/src/assets/images/skin_nest_amber_1796929974049.webp', features: '4 Sun Obelisks · Golden Gate Arch · Solar Dome', swatch: ['#9a6726', '#ffd966', '#d88218'],
+      amber: { name: 'Amber Citadel', desc: 'Gilded sandstone arches, four sunlit amber obelisks, and a radiant solar dome.', cost: 18000, minNestLv: 14, unlockHint: 'Unlocks at Nest Lv 14 · 18K Coins', art: 'src/assets/images/skin_nest_amber_1796929974049.webp', features: '4 Sun Obelisks · Golden Gate Arch · Solar Dome', swatch: ['#9a6726', '#ffd966', '#d88218'],
         dirt: 0x8a5e26, dirtDark: 0x4f3210, leaf1: 0xc9922a, leaf2: 0xe8b848, stone: 0xd4a45a, stoneDark: 0x8a6428, banner: 0xd96e14, crystal: 0xffe07a, crystalE: 0xd07810, amber: 0xffe066, amberE: 0xe08a12, gold: 0xffe082 },
-      moss: { name: 'Emerald Canopy', desc: 'Overhanging fern fronds, glowing dewdrop mushrooms, and living moss arches.', cost: 48000, minNestLv: 32, unlockHint: 'Unlocks at Nest Lv 32 · 48K Coins', art: '/src/assets/images/skin_nest_moss_1796931413914.webp', features: 'Living Fern Canopy · Glow Mushrooms · Dew Crystals', swatch: ['#35622a', '#7fe058', '#42c49e'],
+      moss: { name: 'Emerald Canopy', desc: 'Overhanging fern fronds, glowing dewdrop mushrooms, and living moss arches.', cost: 48000, minNestLv: 32, unlockHint: 'Unlocks at Nest Lv 32 · 48K Coins', art: 'src/assets/images/skin_nest_moss_1796931413914.webp', features: 'Living Fern Canopy · Glow Mushrooms · Dew Crystals', swatch: ['#35622a', '#7fe058', '#42c49e'],
         dirt: 0x3d5c2c, dirtDark: 0x1e3214, leaf1: 0x389c3c, leaf2: 0x7ae254, stone: 0x6f8c7a, stoneDark: 0x435a4c, banner: 0x2a8a52, crystal: 0x88ffd2, crystalE: 0x1fa070, amber: 0xa4f45a, amberE: 0x4aa820, gold: 0xb8e870 },
-      obsidian: { name: 'Obsidian Monolith', desc: 'Jagged volcanic basalt spires, spiked iron battlements, and a molten magma core.', cost: 115000, minNestLv: 58, unlockHint: 'Unlocks at Nest Lv 58 · 115K Coins', art: '/src/assets/images/skin_nest_obsidian_1796927858228.webp', features: 'Obsidian Crystal Spires · Molten Core · Iron Spikes', swatch: ['#221b28', '#e84a2a', '#ff8c3a'],
+      obsidian: { name: 'Obsidian Monolith', desc: 'Jagged volcanic basalt spires, spiked iron battlements, and a molten magma core.', cost: 115000, minNestLv: 58, unlockHint: 'Unlocks at Nest Lv 58 · 115K Coins', art: 'src/assets/images/skin_nest_obsidian_1796927858228.webp', features: 'Obsidian Crystal Spires · Molten Core · Iron Spikes', swatch: ['#221b28', '#e84a2a', '#ff8c3a'],
         dirt: 0x2c242e, dirtDark: 0x140e16, leaf1: 0x6a2626, leaf2: 0x98362a, stone: 0x3a3240, stoneDark: 0x1b1620, banner: 0xd92a1c, crystal: 0xff6b3d, crystalE: 0xb8240a, amber: 0xff9238, amberE: 0xd4400c, gold: 0xcfa050 },
-      frost: { name: 'Moonlit Frostspire', desc: 'Faceted glacier crystal buttresses, silver-blue granite, and sapphire summit spires.', cost: 240000, minNestLv: 84, unlockHint: 'Unlocks at Nest Lv 84 · 240K Coins', art: '/src/assets/images/skin_nest_frost_1796929973005.webp', features: 'Ice Crystal Buttresses · Sapphire Halo · Frost Gate', swatch: ['#445c76', '#8fe8ff', '#dceeff'],
+      frost: { name: 'Moonlit Frostspire', desc: 'Faceted glacier crystal buttresses, silver-blue granite, and sapphire summit spires.', cost: 240000, minNestLv: 84, unlockHint: 'Unlocks at Nest Lv 84 · 240K Coins', art: 'src/assets/images/skin_nest_frost_1796929973005.webp', features: 'Ice Crystal Buttresses · Sapphire Halo · Frost Gate', swatch: ['#445c76', '#8fe8ff', '#dceeff'],
         dirt: 0x45586c, dirtDark: 0x212d3b, leaf1: 0x4e8a9c, leaf2: 0x7cc4d4, stone: 0x9eb8cc, stoneDark: 0x5c7288, banner: 0x2c68b0, crystal: 0xb8f4ff, crystalE: 0x329ad8, amber: 0x8ad8ff, amberE: 0x2a80c4, gold: 0xdce8f8 },
     },
     queen: {
-      default: { name: 'Crimson Sovereign', desc: 'Queen Myrra in her classic amber-crimson royal chitin, 5-point crown, and gossamer wings.', cost: 0, minNestLv: 1, art: '/src/assets/images/skin_queen_default_1796931414806.webp', features: '5-Point Crown · Twin Gossamer Wings · Crimson Chitin', swatch: ['#6a1a10', '#e8b24a', '#fff2d0'],
+      default: { name: 'Crimson Sovereign', desc: 'Queen Myrra in her classic amber-crimson royal chitin, 5-point crown, and gossamer wings.', cost: 0, minNestLv: 1, art: 'src/assets/images/skin_queen_default_1796931414806.webp', features: '5-Point Crown · Twin Gossamer Wings · Crimson Chitin', swatch: ['#6a1a10', '#e8b24a', '#fff2d0'],
         shell: 0x6a1a10, dark: 0x2a0a05, eye: 0x3a1a02, eyeE: 0x7a4a04, crown: 0xe8b24a, gem: 0xf4b43e, gemE: 0xc46a0a, wing: 0xfff2d0 },
-      sunfire: { name: 'Sunfire Valkyrie', desc: 'Sun-haloed imperial crown, gilded shoulder pauldrons, 4 phoenix wings, and Solar Scepter.', cost: 28000, minNestLv: 20, unlockHint: 'Unlocks at Nest Lv 20 · 28K Coins', art: '/src/assets/images/skin_queen_sunfire_1796927855207.webp', features: 'Sun-Halo Crown · 4 Phoenix Wings · Golden Scepter', swatch: ['#c85614', '#ffe270', '#ffaa3a'],
+      sunfire: { name: 'Sunfire Valkyrie', desc: 'Sun-haloed imperial crown, gilded shoulder pauldrons, 4 phoenix wings, and Solar Scepter.', cost: 28000, minNestLv: 20, unlockHint: 'Unlocks at Nest Lv 20 · 28K Coins', art: 'src/assets/images/skin_queen_sunfire_1796927855207.webp', features: 'Sun-Halo Crown · 4 Phoenix Wings · Golden Scepter', swatch: ['#c85614', '#ffe270', '#ffaa3a'],
         shell: 0xb84612, dark: 0x4a1604, eye: 0x6a2800, eyeE: 0xff9818, crown: 0xffe066, gem: 0xff6220, gemE: 0xd63600, wing: 0xffe49c },
-      moonjade: { name: 'Moonjade Empress', desc: 'Crescent moon diadem, hovering moonstone orb, etched jade collar, and 4 lotus wings.', cost: 88000, minNestLv: 48, unlockHint: 'Unlocks at Nest Lv 48 · 88K Coins', art: '/src/assets/images/skin_queen_moonjade_1796927855745.webp', features: 'Crescent Moon Diadem · Hovering Orb · 4 Lotus Wings', swatch: ['#165a5e', '#c8e4f0', '#70ffd8'],
+      moonjade: { name: 'Moonjade Empress', desc: 'Crescent moon diadem, hovering moonstone orb, etched jade collar, and 4 lotus wings.', cost: 88000, minNestLv: 48, unlockHint: 'Unlocks at Nest Lv 48 · 88K Coins', art: 'src/assets/images/skin_queen_moonjade_1796927855745.webp', features: 'Crescent Moon Diadem · Hovering Orb · 4 Lotus Wings', swatch: ['#165a5e', '#c8e4f0', '#70ffd8'],
         shell: 0x1a565a, dark: 0x0a262a, eye: 0x0a4a42, eyeE: 0x4affd0, crown: 0xd0e8f4, gem: 0x64ffda, gemE: 0x18a888, wing: 0xb8fff0 },
-      royalviolet: { name: 'Amethyst Monarch', desc: 'Twin-spired imperial crown, orbiting royal halo, ornate pauldrons, and monarch wings.', cost: 320000, minNestLv: 94, unlockHint: 'Unlocks at Nest Lv 94 · 320K Coins', art: '/src/assets/images/skin_queen_royalviolet_1796929970616.webp', features: 'Twin-Spired Crown · Orbiting Halo · Imperial Pauldrons', swatch: ['#541e6e', '#f4c85a', '#e89eff'],
+      royalviolet: { name: 'Amethyst Monarch', desc: 'Twin-spired imperial crown, orbiting royal halo, ornate pauldrons, and monarch wings.', cost: 320000, minNestLv: 94, unlockHint: 'Unlocks at Nest Lv 94 · 320K Coins', art: 'src/assets/images/skin_queen_royalviolet_1796929970616.webp', features: 'Twin-Spired Crown · Orbiting Halo · Imperial Pauldrons', swatch: ['#541e6e', '#f4c85a', '#e89eff'],
         shell: 0x4c1a66, dark: 0x1e082c, eye: 0x3a0e4a, eyeE: 0xd46aff, crown: 0xf6cf62, gem: 0xe07aff, gemE: 0x9c28cc, wing: 0xf2d4ff },
     },
     leader: {
-      default: { name: 'Bronze Vanguard', desc: 'Acorn-capped veteran commander wearing the iconic crimson war cape and gold chest clasp.', cost: 0, minNestLv: 1, art: '/src/assets/images/skin_leader_default_1796931412341.webp', features: 'Acorn Helm · Crimson War Cloak · Gold Clasp', swatch: ['#2a2420', '#c4281c', '#6a4422'],
+      default: { name: 'Bronze Vanguard', desc: 'Acorn-capped veteran commander wearing the iconic crimson war cape and gold chest clasp.', cost: 0, minNestLv: 1, art: 'src/assets/images/skin_leader_default_1796931412341.webp', features: 'Acorn Helm · Crimson War Cloak · Gold Clasp', swatch: ['#2a2420', '#c4281c', '#6a4422'],
         shell: 0x2a2420, dark: 0x15110e, helm: 0x6a4422, cape: 0xc4281c, gold: 0xe8b24a },
-      goldguard: { name: 'Golden Centurion', desc: 'Plumed Roman-crest helm, round Golden Sun Shield, gilded broadsword, and solar cape.', cost: 42000, minNestLv: 30, unlockHint: 'Unlocks at Nest Lv 30 · 42K Coins', art: '/src/assets/images/skin_leader_goldguard_1796929972197.webp', features: 'Plumed Crest Helm · Sun Shield · Gilded Broadsword', swatch: ['#7a561e', '#f4b43e', '#b57b28'],
+      goldguard: { name: 'Golden Centurion', desc: 'Plumed Roman-crest helm, round Golden Sun Shield, gilded broadsword, and solar cape.', cost: 42000, minNestLv: 30, unlockHint: 'Unlocks at Nest Lv 30 · 42K Coins', art: 'src/assets/images/skin_leader_goldguard_1796929972197.webp', features: 'Plumed Crest Helm · Sun Shield · Gilded Broadsword', swatch: ['#7a561e', '#f4b43e', '#b57b28'],
         shell: 0x6b4a18, dark: 0x2e1e08, helm: 0xb8862e, cape: 0xe89c1c, gold: 0xffdf7a },
-      shadow: { name: 'Nightstalker', desc: 'Twin-horned obsidian mask, glowing violet eyes, spiked pauldrons, and dual shadow blades.', cost: 105000, minNestLv: 54, unlockHint: 'Unlocks at Nest Lv 54 · 105K Coins', art: '/src/assets/images/skin_leader_shadow_1796927857071.webp', features: 'Horned Obsidian Mask · Dual Shadow Blades · Spiked Armor', swatch: ['#181622', '#6a28a8', '#424858'],
+      shadow: { name: 'Nightstalker', desc: 'Twin-horned obsidian mask, glowing violet eyes, spiked pauldrons, and dual shadow blades.', cost: 105000, minNestLv: 54, unlockHint: 'Unlocks at Nest Lv 54 · 105K Coins', art: 'src/assets/images/skin_leader_shadow_1796927857071.webp', features: 'Horned Obsidian Mask · Dual Shadow Blades · Spiked Armor', swatch: ['#181622', '#6a28a8', '#424858'],
         shell: 0x1c1a26, dark: 0x0c0b12, helm: 0x3e4454, cape: 0x6e26a8, gold: 0xc4ccd8 },
-      emerald: { name: 'Verdant Warden', desc: 'Branching stag antlers, carved oak-leaf tower shield, thorn spear, and mossy mantle.', cost: 210000, minNestLv: 80, unlockHint: 'Unlocks at Nest Lv 80 · 210K Coins', art: '/src/assets/images/skin_leader_emerald_1796927856884.webp', features: 'Stag Antler Helm · Oak Tower Shield · Thorn Spear', swatch: ['#204a26', '#3ca844', '#4e7634'],
+      emerald: { name: 'Verdant Warden', desc: 'Branching stag antlers, carved oak-leaf tower shield, thorn spear, and mossy mantle.', cost: 210000, minNestLv: 80, unlockHint: 'Unlocks at Nest Lv 80 · 210K Coins', art: 'src/assets/images/skin_leader_emerald_1796927856884.webp', features: 'Stag Antler Helm · Oak Tower Shield · Thorn Spear', swatch: ['#204a26', '#3ca844', '#4e7634'],
         shell: 0x214a26, dark: 0x0e2210, helm: 0x4a7632, cape: 0x389c3e, gold: 0xe2c45a },
     },
     soldier: {
-      default: { name: 'Fire Guard', desc: 'Swift crimson colony soldiers bred for frontline swarm charges.', cost: 0, minNestLv: 1, art: '/src/assets/images/skin_soldier_default_1796931414739.webp', features: 'Sleek Crimson Chitin · Twin Mandibles', swatch: ['#8e2414', '#3a0e06'],
+      default: { name: 'Fire Guard', desc: 'Swift crimson colony soldiers bred for frontline swarm charges.', cost: 0, minNestLv: 1, art: 'src/assets/images/skin_soldier_default_1796931414739.webp', features: 'Sleek Crimson Chitin · Twin Mandibles', swatch: ['#8e2414', '#3a0e06'],
         shell: 0x8e2414, dark: 0x3a0e06, eye: 0x050302, eyeE: 0 },
-      ironclad: { name: 'Iron Legion', desc: 'Brushed-steel kettle helms, heavy shoulder plates, and forged iron buckler shields.', cost: 14000, minNestLv: 12, unlockHint: 'Unlocks at Nest Lv 12 · 14K Coins', art: '/src/assets/images/skin_soldier_ironclad_1796929972747.webp', features: 'Steel Kettle Helm · Iron Buckler · Shoulder Plates', swatch: ['#586474', '#222830'],
+      ironclad: { name: 'Iron Legion', desc: 'Brushed-steel kettle helms, heavy shoulder plates, and forged iron buckler shields.', cost: 14000, minNestLv: 12, unlockHint: 'Unlocks at Nest Lv 12 · 14K Coins', art: 'src/assets/images/skin_soldier_ironclad_1796929972747.webp', features: 'Steel Kettle Helm · Iron Buckler · Shoulder Plates', swatch: ['#586474', '#222830'],
         shell: 0x525e6e, dark: 0x22262e, eye: 0x1a0c04, eyeE: 0 },
-      amber: { name: 'Amber Swarm', desc: 'Horned amber visors, glowing honey-crystal back ridges, and golden lances.', cost: 68000, minNestLv: 42, unlockHint: 'Unlocks at Nest Lv 42 · 68K Coins', art: '/src/assets/images/skin_soldier_amber_1796929973145.webp', features: 'Amber Horned Visor · Crystal Ridges · Golden Lance', swatch: ['#c87a18', '#522c06'],
+      amber: { name: 'Amber Swarm', desc: 'Horned amber visors, glowing honey-crystal back ridges, and golden lances.', cost: 68000, minNestLv: 42, unlockHint: 'Unlocks at Nest Lv 42 · 68K Coins', art: 'src/assets/images/skin_soldier_amber_1796929973145.webp', features: 'Amber Horned Visor · Crystal Ridges · Golden Lance', swatch: ['#c87a18', '#522c06'],
         shell: 0xc67618, dark: 0x4e2906, eye: 0x221000, eyeE: 0x8a4a00 },
-      royal: { name: 'Royal Halberdier', desc: 'Plumed gilded centurion helms, crimson-gold capes, royal shields, and halberds.', cost: 155000, minNestLv: 72, unlockHint: 'Unlocks at Nest Lv 72 · 155K Coins', art: '/src/assets/images/skin_soldier_royal_1796927857309.webp', features: 'Plumed Gilded Helm · Royal Halberd · Guard Cape', swatch: ['#66183a', '#260818'],
+      royal: { name: 'Royal Halberdier', desc: 'Plumed gilded centurion helms, crimson-gold capes, royal shields, and halberds.', cost: 155000, minNestLv: 72, unlockHint: 'Unlocks at Nest Lv 72 · 155K Coins', art: 'src/assets/images/skin_soldier_royal_1796927857309.webp', features: 'Plumed Gilded Helm · Royal Halberd · Guard Cape', swatch: ['#66183a', '#260818'],
         shell: 0x6e183c, dark: 0x260814, eye: 0x5a3400, eyeE: 0xd89618 },
     },
   };
@@ -621,20 +674,31 @@ const MODELS = (() => {
   const red = mat(0xb5301c, { rough: 0.7, side: T.DoubleSide });
   const gold = mat(0xe8b24a, { rough: 0.3, metal: 0.8, emissive: 0x3a1c00, ei: 0.4 });
 
+  const copperM = mat(0xc4723c, { rough: 0.34, metal: 0.74, emissive: 0x260c02, ei: 0.25 });
+  const ironM = mat(0x525c6b, { rough: 0.3, metal: 0.85 });
+  const obsidianM = mat(0x1f1926, { rough: 0.16, metal: 0.35, flat: true, emissive: 0x1a0830, ei: 0.4 });
+  const crystalM = mat(0x88dcff, { rough: 0.08, metal: 0.15, emissive: 0x1a6898, ei: 0.85, opacity: 0.84 });
+  const emeraldGlow = mat(0x66ff88, { rough: 0.18, emissive: 0x22a840, ei: 1.05 });
+
+  const _moundGeoCache = {};
   function dirtMound(parent, r, h, m = dirt, seed = 1) {
-    // Lumpy dome via lathe + noise
-    const pts = [];
-    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new T.Vector2(r * Math.sin(t * Math.PI / 2) * (1 - 0.04 * Math.sin(t * 9)), h * Math.cos(t * Math.PI / 2))); }
-    pts.reverse();
-    const g = new T.LatheGeometry(pts, 28);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const a = Math.atan2(z, x);
-      const n = 1 + 0.07 * Math.sin(a * 5 + seed) * Math.sin(y * 0.15 + seed * 2) + 0.04 * Math.sin(a * 11 + y * 0.3);
-      if (y > 0.5) { p.setX(i, x * n); p.setZ(i, z * n); p.setY(i, y * (1 + 0.05 * Math.sin(a * 3 + seed))); }
+    const key = `${r.toFixed(1)}|${h.toFixed(1)}|${seed}`;
+    let g = _moundGeoCache[key];
+    if (!g) {
+      const pts = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new T.Vector2(r * Math.sin(t * Math.PI / 2) * (1 - 0.04 * Math.sin(t * 9)), h * Math.cos(t * Math.PI / 2))); }
+      pts.reverse();
+      g = new T.LatheGeometry(pts, 28);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const a = Math.atan2(z, x);
+        const n = 1 + 0.07 * Math.sin(a * 5 + seed) * Math.sin(y * 0.15 + seed * 2) + 0.04 * Math.sin(a * 11 + y * 0.3);
+        if (y > 0.5) { p.setX(i, x * n); p.setZ(i, z * n); p.setY(i, y * (1 + 0.05 * Math.sin(a * 3 + seed))); }
+      }
+      g.computeVertexNormals();
+      _moundGeoCache[key] = g;
     }
-    g.computeVertexNormals();
     const mesh = new T.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
@@ -860,294 +924,586 @@ const MODELS = (() => {
     return root;
   }
 
-  /* ---------- Buildings ---------- */
-  function fence(parent, r, n, hgt) {
+  /* ---------- Buildings (distinct Lv 1..10 Clash-style structural progression) ---------- */
+  const tierBodyMat = (L) => L >= 9 ? obsidianM : L >= 7 ? ironM : L >= 5 ? copperM : L >= 3 ? stone : twigDark;
+  const tierTrimMat = (L) => L >= 9 ? gold : L >= 7 ? copperM : L >= 5 ? ironM : L >= 3 ? stoneDark : twig;
+  const tierGemMat = (L) => L >= 9 ? emeraldGlow : L >= 7 ? crystalM : L >= 5 ? amberGlow : stone;
+  function fence(parent, r, n, hgt, postMat = twig, railMat = twigDark) {
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2;
-      add(parent, GEO.cylBase, twig, 1.6, hgt + (i % 2) * 3, 1.6, Math.cos(a) * r, 0, Math.sin(a) * r);
+      add(parent, GEO.cylBase, postMat, 1.6, hgt + (i % 2) * 3, 1.6, Math.cos(a) * r, 0, Math.sin(a) * r);
     }
-    const ring = add(parent, GEO.torus, twigDark, r, r, 3, 0, hgt * 0.65, 0, false); ring.rotation.x = Math.PI / 2; ring.scale.set(r, r, 1.5);
+    const ring = add(parent, GEO.torus, railMat, r, r, 3, 0, hgt * 0.65, 0, false); ring.rotation.x = Math.PI / 2; ring.scale.set(r, r, 1.5);
+  }
+  function ringPosts(parent, r, n, w, h, m, rotTilt = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      const p = add(parent, GEO.taperBase, m, w, h, w, Math.cos(a) * r, 0, Math.sin(a) * r);
+      if (rotTilt) p.rotation.set(Math.sin(a) * rotTilt, 0, -Math.cos(a) * rotTilt);
+    }
+  }
+  function tierPlinth(parent, L, r = 28, h = 4) {
+    if (L >= 3) {
+      const n = L >= 7 ? 12 : L >= 5 ? 10 : 8;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2;
+        add(parent, GEO.rock, L >= 9 ? obsidianM : L >= 5 ? stone : stoneDark, r * 0.16, h, r * 0.16, Math.cos(a) * r, h * 0.45, Math.sin(a) * r);
+      }
+    }
+    if (L >= 5) {
+      const tm = L >= 9 ? gold : L >= 7 ? ironM : copperM;
+      add(parent, GEO.torus, tm, r * 0.92, r * 0.92, 2.8, 0, h * 0.7, 0).rotation.x = Math.PI / 2;
+    }
+    if (L >= 8) {
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * Math.PI * 2 + 0.785;
+        const p = group(parent, Math.cos(a) * r * 0.92, 0, Math.sin(a) * r * 0.92);
+        add(p, GEO.taperBase, L >= 9 ? obsidianM : ironM, 2.8, 12 + (L - 7) * 3, 2.8);
+        add(p, GEO.rock1, L >= 10 ? amberGlow : crystalM, 2.4, 3.2, 2.4, 0, 14 + (L - 7) * 3, 0, false);
+      }
+    }
   }
   function building(type, level = 1) {
     const root = new T.Group();
-    const L = level;
-    const ud = {};
+    const L = Math.max(1, Math.min(10, Math.round(level)));
+    const ud = { mats: [] };
+    const tm = tierBodyMat(L), trim = tierTrimMat(L), gem = tierGemMat(L);
+
     if (type === 'aphidFarm') {
-      add(root, GEO.disc, mat(0x4f6b2a, { rough: 1 }), 30, 1, 30, 0, 0.8, 0, false).receiveShadow = true;
-      fence(root, 29, 12, 10);
+      const grassCol = L >= 8 ? 0x3b6e32 : L >= 4 ? 0x456e28 : 0x4f6b2a;
+      add(root, GEO.disc, mat(grassCol, { rough: 1 }), 30 + L * 0.25, 1, 30 + L * 0.25, 0, 0.8, 0, false).receiveShadow = true;
+      fence(root, 29, 10 + Math.min(8, L), 9 + L * 0.8, L >= 7 ? ironM : L >= 5 ? copperM : twig, trim);
+      if (L >= 3) tierPlinth(root, L, 29, 3.5);
+      const stemH = 32 + L * 3.8;
       const stem = group(root, 0, 0, 0);
-      add(stem, GEO.cylBase, mat(0x4e7d2a), 2.6, 34 + L * 6, 2.6);
-      const lv = [[12, 0.3], [20, 2.4], [28, 4.4], [34, 1.3]];
-      lv.slice(0, 2 + L).forEach(([y, a]) => { const l = add(stem, GEO.leaf, leafM2, 24, 1, 24, 0, y, 0); l.rotation.y = a; l.rotation.z = 0.35; });
-      const aph = mat(0xb9e06a, { rough: 0.5 });
-      for (let i = 0; i < 2 + L * 2; i++) { const a = i * 2.4; add(stem, GEO.sphere, aph, 3, 2.4, 2.4, Math.cos(a) * 6, 10 + i * 4, Math.sin(a) * 6); }
-      ud.drop = add(stem, GEO.sphere, amberGlow, 4, 5, 4, 0, 42 + L * 6, 0);
-      addGroundGlow(root, 54, 0xffc650, 0.25);
-    } else if (type === 'leafCamp') {
-      add(root, GEO.disc, dirtDark, 30, 1, 30, 0, 0.8, 0, false);
-      const n = 5 + L * 3;
-      for (let i = 0; i < n; i++) {
-        const l = add(root, GEO.leaf, [leafM, leafM2, leafDry][i % 3], 30, 1, 22, Math.cos(i * 2.1) * 6, 2 + i * 1.6, Math.sin(i * 2.1) * 6);
-        l.rotation.y = i * 1.3; l.rotation.z = 0.06 * (i % 3);
+      add(stem, GEO.cylBase, mat(L >= 7 ? 0x356c2c : 0x4e7d2a), 2.4 + L * 0.18, stemH, 2.4 + L * 0.18);
+      if (L >= 4) {
+        // Raised trellis collar & stone watering basin
+        add(root, GEO.torus, trim, 14, 14, 2.4, 0, 14, 0).rotation.x = Math.PI / 2;
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; add(root, GEO.cylBase, twigDark, 1.3, 18, 1.3, Math.cos(a) * 14, 0, Math.sin(a) * 14); }
       }
-      const p = group(root, 18, 0, -14);
-      add(p, GEO.cylBase, twig, 1.5, 30, 1.5);
-      const fl = add(p, GEO.leaf, leafM2, 18, 1, 18, 0, 30, 0); fl.rotation.set(Math.PI / 2, 0, 0);
-      ud.pile = root;
-    } else if (type === 'quarry') {
-      add(root, GEO.disc, mat(0x2a1d12, { rough: 1 }), 24, 1, 24, 0, 0.5, 0, false);
-      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; add(root, GEO.rock, i % 2 ? stone : stoneDark, rand3(4, 6), rand3(3, 5), rand3(4, 6), Math.cos(a) * 26, 2, Math.sin(a) * 26); }
-      const pile = group(root, -6, 0, 6);
-      for (let i = 0; i < 4 + L * 3; i++) add(pile, GEO.rock, stone, rand3(3, 5), rand3(3, 4), rand3(3, 5), rand3(-6, 6), 3 + i * 1.2, rand3(-6, 6));
-      // pulley frame
-      add(root, GEO.cylBase, twig, 1.8, 34, 1.8, 14, 0, -12);
-      add(root, GEO.cylBase, twig, 1.8, 34, 1.8, 14, 0, 12);
-      const bar = add(root, GEO.cyl, twigDark, 1.6, 28, 1.6, 14, 34, 0); bar.rotation.x = Math.PI / 2;
-      ud.bucket = add(root, GEO.cyl, twigDark, 4, 5, 4, 14, 20, 0);
+      if (L >= 6) {
+        // Copper/Gold sap collector vats at base
+        for (const s of [-1, 1]) {
+          add(root, GEO.cyl, L >= 9 ? gold : copperM, 4.5, 10, 4.5, s * 17, 5, 12);
+          add(root, GEO.sphere, amberGlow, 3.4, 2.4, 3.4, s * 17, 10.5, 12, false);
+        }
+      }
+      const leafCount = Math.min(8, 2 + Math.ceil(L * 0.6));
+      for (let i = 0; i < leafCount; i++) {
+        const y = 10 + (i / leafCount) * (stemH - 12), a = i * 2.15;
+        const ls = 19 + L * 0.9;
+        const l = add(stem, GEO.leaf, i % 2 ? leafM : leafM2, ls, 1, ls, 0, y, 0);
+        l.rotation.y = a; l.rotation.z = 0.32;
+      }
+      if (L >= 8) {
+        // Royal blossom canopy crown
+        for (let i = 0; i < 5; i++) {
+          const a = i / 5 * Math.PI * 2;
+          const p = add(stem, GEO.leaf, mat(L >= 10 ? 0xff9ec4 : 0xf4c44e, { rough: 0.45, side: T.DoubleSide }), 15, 1, 10, 0, stemH - 2, 0);
+          p.rotation.y = a; p.rotation.z = -0.35;
+        }
+      }
+      const aph = mat(L >= 7 ? 0xd9ff72 : 0xb9e06a, { rough: 0.45 });
+      for (let i = 0; i < Math.min(14, 2 + L); i++) { const a = i * 2.39; add(stem, GEO.sphere, aph, 2.8, 2.2, 2.2, Math.cos(a) * (5.5 + (i % 2) * 2), 9 + i * 3.1, Math.sin(a) * (5.5 + (i % 2) * 2)); }
+      ud.drop = add(stem, GEO.sphere, amberGlow, 3.8 + L * 0.2, 4.8 + L * 0.2, 3.8 + L * 0.2, 0, stemH + 7, 0);
+      addGroundGlow(root, 52 + L * 2, L >= 9 ? 0xffe066 : 0xffc650, 0.24 + L * 0.015);
     } else if (type === 'spitter') {
-      dirtMound(root, 26, 22 + L * 3, dirt, 2);
-      const turret = group(root, 0, 22 + L * 3, 0);
-      const shell = mat(0x7a1e10, { rough: 0.3, metal: 0.15 });
-      add(turret, GEO.sphere, acidGlow, 8, 7, 8, -7, 5, 0);
-      add(turret, GEO.sphere, shell, 7, 6, 7.5, 3, 6, 0);
-      add(turret, GEO.cone, mat(0x2a0a05), 1.3, 7, 1.3, 11, 5, 2.3).rotation.z = -Math.PI / 2 + 0.3;
-      add(turret, GEO.cone, mat(0x2a0a05), 1.3, 7, 1.3, 11, 5, -2.3).rotation.z = -Math.PI / 2 + 0.3;
-      for (let i = 0; i < L; i++) add(root, GEO.coneBase, twigDark, 2, 12, 2, Math.cos(i * 2.1) * 24, 4, Math.sin(i * 2.1) * 24);
-      addGroundGlow(root, 60, 0x74ff62, 0.28);
-      ud.turret = turret; ud.muzzle = new T.Vector3(13, 6, 0);
-    } else if (type === 'catapult') {
-      add(root, GEO.box, twig, 40, 6, 32, 0, 3, 0);
-      const turret = group(root, 0, 6, 0);
-      for (const s of [1, -1]) { const f = add(turret, GEO.box, twigDark, 6, 24, 3, -2, 12, s * 9); f.rotation.z = 0.1; }
-      const arm = group(turret, -2, 18, 0);
-      add(arm, GEO.box, twig, 36, 3, 3, -14, 0, 0);
-      add(arm, GEO.cyl, twigDark, 6, 3, 6, -32, 2, 0);
-      ud.ammo = add(arm, GEO.rock, stone, 4, 4, 4, -32, 6, 0);
-      const ax = add(turret, GEO.cyl, twigDark, 1.8, 22, 1.8, -2, 18, 0); ax.rotation.x = Math.PI / 2;
-      for (let i = 0; i < L; i++) add(root, GEO.rock, stoneDark, 5, 5, 5, -14 + i * 9, 8, -12);
-      if (L >= 3) add(turret, GEO.box, gold, 8, 2, 20, 10, 2, 0);
-      ud.turret = turret; ud.arm = arm; arm.rotation.z = 0.5; ud.muzzle = new T.Vector3(-20, 30, 0);
-    } else if (type === 'resin') {
-      add(root, GEO.cyl, twigDark, 18, 12, 18, 0, 6, 0);
-      add(root, GEO.torus, twig, 18, 18, 4, 0, 12, 0).rotation.x = Math.PI / 2;
-      const tank = add(root, GEO.sphere, resinM, 15, 15 + L * 2, 15, 0, 26 + L, 0);
-      tank.castShadow = true;
-      const turret = group(root, 0, 40 + L * 3, 0);
-      add(turret, GEO.sphere, mat(0x5a3a1a, { rough: 0.6 }), 5, 4, 5, 0, 0, 0);
-      const nz = add(turret, GEO.cyl, twigDark, 2.4, 16, 2.4, 8, 0, 0); nz.rotation.z = Math.PI / 2;
-      for (let i = 0; i < 3; i++) add(root, GEO.cylBase, twig, 1.6, 30 + L * 2, 1.6, Math.cos(i * 2.09) * 15, 6, Math.sin(i * 2.09) * 15);
-      ud.turret = turret; ud.tank = tank; ud.muzzle = new T.Vector3(16, 0, 0);
-    } else if (type === 'barracks') {
-      dirtMound(root, 36, 34 + L * 3, dirt, 9);
-      const arch = group(root, 0, 0, 30);
-      add(arch, GEO.torus, dirtDark, 12, 12, 8, 0, 4, 0);
-      add(arch, GEO.sphereLo, holeM, 10, 9, 5, 0, 4, 2, false);
-      for (const s of [1, -1]) { const sp = add(root, GEO.coneBase, twig, 1.6, 44, 1.6, s * 20, 0, 26); sp.rotation.z = s * 0.35; }
-      const pole = group(root, 0, 34 + L * 3, 0);
-      add(pole, GEO.cylBase, twigDark, 1.6, 26, 1.6);
-      const flag = new T.Mesh(new T.PlaneGeometry(20, 12, 5, 2), red); flag.position.set(10, 20, 0); flag.castShadow = true; pole.add(flag);
-      ud.flag = flag;
-      for (let i = 0; i < L; i++) add(root, GEO.rock, gold, 3, 3, 3, -10 + i * 10, 34 + L * 3 - 6, 22);
-    } else if (type === 'stinger') {
-      for (let i = 0; i < 5; i++) add(root, GEO.rock, i % 2 ? stone : stoneDark, 14 - i * 1.6, 9, 14 - i * 1.6, 0, 5 + i * 13, 0).rotation.y = i;
-      add(root, GEO.cyl, twigDark, 13, 4, 13, 0, 68, 0);
-      const turret = group(root, 0, 74, 0);
-      add(turret, GEO.sphere, mat(0xe9a61a, { rough: 0.4 }), 7, 6, 6, -3, 2, 0);
-      const st = add(turret, GEO.cone, gold, 2.2, 16, 2.2, 10, 2, 0); st.rotation.z = -Math.PI / 2;
-      for (let i = 0; i < L; i++) add(turret, GEO.box, mat(0x161009), 1.2, 6, 12.4, -7 + i * 3, 2, 0);
-      ud.turret = turret; ud.muzzle = new T.Vector3(18, 2, 0);
-    } else if (type === 'wall') {
-      const n = 7;
-      const hgt = 26 + L * 6;
-      for (let i = 0; i < n; i++) {
-        const z = (i - (n - 1) / 2) * 8.4;
-        const s = add(root, GEO.taperBase, i % 2 ? twig : twigDark, 3.6 + L * 0.4, hgt + (i % 3) * 4, 3.6 + L * 0.4, rand3(-1.5, 1.5), 0, z);
-        s.rotation.set(rand3(-0.08, 0.08), 0, rand3(-0.12, 0.12));
-        s.userData.base = s.rotation.z;
+      const mh = 20 + L * 2.2;
+      dirtMound(root, 25 + L * 0.4, mh, L >= 8 ? mat(0x4a3832, { rough: 0.9 }) : dirt, 2 + (L % 3));
+      tierPlinth(root, L, 27, 4);
+      if (L >= 2) ringPosts(root, 24, Math.min(10, 3 + L), 1.8, 9 + L * 0.9, L >= 6 ? ironM : twigDark, 0.2);
+      if (L >= 4) {
+        // Armored carapace dorsal ribs
+        for (const s of [-1, 1]) {
+          const plate = add(root, GEO.hemi, L >= 8 ? obsidianM : copperM, 13, 14, 7, 0, mh * 0.55, s * 10);
+          plate.rotation.x = s * 0.45;
+        }
       }
-      const v = add(root, GEO.torus, mat(0x3f6d22), 4, 30, 2, 0, hgt * 0.45, 0, false); v.rotation.y = Math.PI / 2; v.scale.set(30, 4, 2);
-      for (let i = 0; i < L * 2; i++) { const l = add(root, GEO.leaf, leafM, 14, 1, 14, 2, hgt * 0.5 + i * 3, rand3(-24, 24)); l.rotation.set(rand3(-1, 1), rand3(0, 6), 1.2); }
-      ud.sticks = root.children.slice(0, n);
+      const turret = group(root, 0, mh, 0);
+      const shellCol = L >= 9 ? 0x261a38 : L >= 7 ? 0x485464 : L >= 5 ? 0x94481e : 0x7a1e10;
+      const shell = mat(shellCol, { rough: 0.28, metal: L >= 5 ? 0.55 : 0.15 });
+      const sacCol = L >= 9 ? mat(0x52ff98, { rough: 0.15, emissive: 0x24d862, ei: 1.45 }) : acidGlow;
+      add(turret, GEO.sphere, sacCol, 7.5 + L * 0.35, 6.5 + L * 0.25, 7.5 + L * 0.35, -7, 5, 0);
+      add(turret, GEO.sphere, shell, 7 + L * 0.25, 6 + L * 0.2, 7.5 + L * 0.25, 3, 6, 0);
+      if (L >= 5) {
+        // Twin pressurized acid side-reservoirs & piping
+        for (const s of [-1, 1]) {
+          add(turret, GEO.sphere, sacCol, 4, 4, 4, -5, 7, s * 8.5, false);
+          add(turret, GEO.cyl, L >= 9 ? gold : copperM, 1.3, 9, 1.3, 1, 6, s * 6.5).rotation.z = Math.PI / 2;
+        }
+      }
+      // Jaw / nozzle evolution: 2 jaws -> dual barrels -> triple crown cannon
+      const jawM = L >= 7 ? ironM : mat(0x2a0a05);
+      add(turret, GEO.cone, jawM, 1.4 + L * 0.08, 7 + L * 0.4, 1.4 + L * 0.08, 11, 5, 2.4).rotation.z = -Math.PI / 2 + 0.28;
+      add(turret, GEO.cone, jawM, 1.4 + L * 0.08, 7 + L * 0.4, 1.4 + L * 0.08, 11, 5, -2.4).rotation.z = -Math.PI / 2 + 0.28;
+      if (L >= 6) {
+        const nz = add(turret, GEO.cyl, L >= 9 ? gold : ironM, 2.6, 11, 2.6, 10, 6.5, 0); nz.rotation.z = Math.PI / 2;
+        add(turret, GEO.torus, sacCol, 2.8, 2.8, 0.9, 15, 6.5, 0, false).rotation.y = Math.PI / 2;
+      }
+      if (L >= 10) {
+        add(turret, GEO.torus, gold, 9, 9, 1.4, -4, 11.5, 0, false).rotation.x = Math.PI / 2;
+        addAirHalo(turret, root, 42, 0x62ff90, 0.45, 7);
+      }
+      addGroundGlow(root, 58 + L * 2, 0x74ff62, 0.26 + L * 0.015);
+      ud.turret = turret; ud.turretY = mh; ud.muzzle = new T.Vector3(14 + L * 0.3, 6, 0);
+    } else if (type === 'catapult') {
+      const baseM = L >= 7 ? ironM : L >= 4 ? stone : twig;
+      add(root, GEO.box, baseM, 40 + L * 0.8, 6 + (L >= 4 ? 2 : 0), 32 + L * 0.6, 0, 3, 0);
+      tierPlinth(root, L, 28, 3.5);
+      if (L >= 3) {
+        // Side wheel hubs & armored rails
+        for (const sx of [-14, 14]) for (const sz of [-17, 17]) add(root, GEO.cyl, trim, 5.5, 3, 5.5, sx, 4.5, sz).rotation.x = Math.PI / 2;
+      }
+      const turret = group(root, 0, 6 + (L >= 4 ? 2 : 0), 0);
+      const frameM = L >= 8 ? obsidianM : L >= 5 ? copperM : twigDark;
+      for (const s of [1, -1]) {
+        const f = add(turret, GEO.box, frameM, 6 + L * 0.25, 24 + L * 0.8, 3.2, -2, 12 + L * 0.3, s * 9); f.rotation.z = 0.1;
+        if (L >= 3) { const br = add(turret, GEO.box, twigDark, 3, 19, 2.4, 6, 9, s * 9); br.rotation.z = -0.58; }
+        if (L >= 7) { add(turret, GEO.box, L >= 9 ? gold : ironM, 14, 10, 2, 2, 8, s * 13); }
+      }
+      const armH = 18 + L * 0.7;
+      const arm = group(turret, -2, armH, 0);
+      add(arm, GEO.box, L >= 5 ? trim : twig, 36 + L * 0.7, 3.2, 3.4, -14, 0, 0);
+      if (L >= 6) {
+        // Torsion coil & counterweight box
+        add(turret, GEO.cyl, L >= 9 ? gold : copperM, 4, 24, 4, -2, armH, 0).rotation.x = Math.PI / 2;
+        add(arm, GEO.box, L >= 8 ? obsidianM : stoneDark, 9, 8, 9, 8, -2, 0);
+      }
+      add(arm, GEO.cyl, frameM, 6 + L * 0.2, 3.5, 6 + L * 0.2, -32, 2, 0);
+      ud.ammo = add(arm, GEO.rock, L >= 8 ? amberGlow : L >= 5 ? copperM : stone, 4.2 + L * 0.15, 4.2 + L * 0.15, 4.2 + L * 0.15, -32, 6.5, 0);
+      const ax = add(turret, GEO.cyl, twigDark, 1.8, 22, 1.8, -2, armH, 0); ax.rotation.x = Math.PI / 2;
+      for (let i = 0; i < Math.min(5, Math.ceil(L / 2)); i++) add(root, GEO.rock, L >= 7 ? amberGlow : stoneDark, 4.5, 4.5, 4.5, -14 + i * 8, 8, -12);
+      if (L >= 9) { add(turret, GEO.box, gold, 10, 2.4, 22, 11, 2.5, 0); addAirHalo(turret, root, 32, 0xffc650, 0.32, 16); }
+      ud.turret = turret; ud.arm = arm; arm.rotation.z = 0.5; ud.muzzle = new T.Vector3(-20, 30 + L, 0);
+    } else if (type === 'resin') {
+      add(root, GEO.cyl, L >= 4 ? stoneDark : twigDark, 18 + L * 0.35, 12, 18 + L * 0.35, 0, 6, 0);
+      add(root, GEO.torus, trim, 18 + L * 0.35, 18 + L * 0.35, 4, 0, 12, 0).rotation.x = Math.PI / 2;
+      tierPlinth(root, L, 24, 3.5);
+      const tankH = 15 + L * 1.4;
+      const tank = add(root, GEO.sphere, L >= 9 ? amberGlow : resinM, 14 + L * 0.3, tankH, 14 + L * 0.3, 0, 25 + L * 0.7, 0);
+      tank.castShadow = true;
+      if (L >= 4) {
+        // Pressurized cage ribs around resin vat
+        const cageN = L >= 7 ? 6 : 4;
+        for (let i = 0; i < cageN; i++) {
+          const a = i / cageN * Math.PI * 2;
+          add(root, GEO.cylBase, trim, 1.5, 32 + L * 1.8, 1.5, Math.cos(a) * (15 + L * 0.3), 6, Math.sin(a) * (15 + L * 0.3));
+        }
+      }
+      if (L >= 6) {
+        // Boiler relief domes on sides
+        for (const s of [-1, 1]) {
+          add(root, GEO.cyl, copperM, 4.2, 12, 4.2, s * 17, 15, 0);
+          add(root, GEO.sphere, amberGlow, 3.8, 3.8, 3.8, s * 17, 22, 0, false);
+        }
+      }
+      const ty = 39 + L * 2.1;
+      const turret = group(root, 0, ty, 0);
+      add(turret, GEO.sphere, L >= 7 ? ironM : mat(0x5a3a1a, { rough: 0.6 }), 5.2 + L * 0.15, 4.2, 5.2 + L * 0.15, 0, 0, 0);
+      const nz = add(turret, GEO.cyl, trim, 2.5 + L * 0.1, 16 + L * 0.5, 2.5 + L * 0.1, 8, 0, 0); nz.rotation.z = Math.PI / 2;
+      if (L >= 8) {
+        add(turret, GEO.torus, gold, 3.4, 3.4, 1, 16, 0, 0, false).rotation.y = Math.PI / 2;
+      }
+      if (L >= 10) addAirHalo(turret, root, 38, 0xffbd42, 0.42, 4);
+      addGroundGlow(root, 50 + L * 2, 0xffaa30, 0.24 + L * 0.015);
+      ud.turret = turret; ud.tank = tank; ud.tankH = tankH; ud.muzzle = new T.Vector3(16 + L * 0.4, 0, 0);
+    } else if (type === 'barracks') {
+      const mh = 32 + L * 2.2;
+      dirtMound(root, 35 + L * 0.3, mh, L >= 8 ? stoneDark : dirt, 9);
+      tierPlinth(root, L, 34, 4);
+      const arch = group(root, 0, 0, 30);
+      add(arch, GEO.torus, L >= 5 ? trim : dirtDark, 12 + L * 0.25, 12 + L * 0.25, 8, 0, 4, 0);
+      add(arch, GEO.sphereLo, holeM, 10, 9, 5, 0, 4, 2, false);
+      for (const s of [1, -1]) {
+        const sp = add(root, GEO.coneBase, L >= 6 ? ironM : twig, 1.7, 42 + L, 1.7, s * 20, 0, 26); sp.rotation.z = s * 0.32;
+        if (L >= 4) add(root, GEO.cyl, L >= 8 ? gold : copperM, 3.8, 1.4, 3.8, s * 22, 14, 24).rotation.x = Math.PI / 2;
+      }
+      if (L >= 7) {
+        // Twin flanking stone bastion turrets
+        for (const s of [-1, 1]) {
+          add(root, GEO.cylBase, L >= 9 ? obsidianM : ironM, 7.5, 28 + L, 7.5, s * 25, 0, 12);
+          add(root, GEO.coneBase, L >= 9 ? gold : red, 9, 10, 9, s * 25, 28 + L, 12);
+        }
+      }
+      const pole = group(root, 0, mh, 0);
+      add(pole, GEO.cylBase, trim, 1.7, 26 + L, 1.7);
+      const flagCol = L >= 9 ? 0xd83224 : L >= 5 ? 0xc44a1c : 0xb5301c;
+      const flag = new T.Mesh(new T.PlaneGeometry(20 + L * 0.6, 12 + L * 0.3, 5, 2), mat(flagCol, { rough: 0.6, side: T.DoubleSide }));
+      ud.mats.push(flag.material);
+      flag.position.set(10 + L * 0.3, 20 + L * 0.6, 0); flag.castShadow = true; pole.add(flag);
+      ud.flag = flag;
+      for (let i = 0; i < Math.min(8, L); i++) add(root, GEO.rock, L >= 6 ? gold : stone, 2.8, 2.8, 2.8, -11 + i * 3.2, mh - 5, 22);
+      if (L >= 10) { add(pole, GEO.rock1, amberGlow, 4, 5, 4, 0, 28 + L, 0, false); addAirHalo(pole, root, 36, 0xffaa44, 0.38, 24); }
+    } else if (type === 'stinger') {
+      const tiers = 5 + Math.floor((L - 1) / 3);
+      for (let i = 0; i < tiers; i++) {
+        const rm = i % 2 ? tm : trim;
+        add(root, GEO.rock, rm, 14 - i * 1.1, 8.5, 14 - i * 1.1, 0, 5 + i * 11, 0).rotation.y = i;
+      }
+      tierPlinth(root, L, 22, 4);
+      const topY = 5 + tiers * 11;
+      add(root, GEO.cyl, trim, 13 + L * 0.25, 4.5, 13 + L * 0.25, 0, topY, 0);
+      if (L >= 4) {
+        // Parapet gallery ring
+        add(root, GEO.torus, L >= 7 ? gold : copperM, 13.5, 13.5, 2, 0, topY + 3, 0).rotation.x = Math.PI / 2;
+      }
+      const turret = group(root, 0, topY + 6, 0);
+      const abdCol = L >= 9 ? 0xf4c43e : L >= 6 ? 0xe08214 : 0xe9a61a;
+      add(turret, GEO.sphere, mat(abdCol, { rough: 0.35, metal: L >= 7 ? 0.45 : 0.1 }), 7.5 + L * 0.2, 6 + L * 0.15, 6 + L * 0.15, -3, 2, 0);
+      const st = add(turret, GEO.cone, L >= 7 ? crystalM : gold, 2.2 + L * 0.08, 16 + L * 0.6, 2.2 + L * 0.08, 10 + L * 0.3, 2, 0); st.rotation.z = -Math.PI / 2;
+      if (L >= 6) {
+        // Twin wasp wing stabilizers & repeater barrels
+        for (const s of [-1, 1]) {
+          add(turret, GEO.cone, trim, 1.4, 12, 1.4, 8, 2, s * 4.5).rotation.z = -Math.PI / 2;
+          const w = add(turret, GEO.wing, L >= 9 ? amberGlow : leafDry, 14, 1, s * 14, -4, 6, s * 3, false);
+          w.rotation.y = s * 0.45;
+        }
+      }
+      for (let i = 0; i < Math.min(6, 1 + Math.floor(L / 2)); i++) add(turret, GEO.box, mat(0x161009), 1.2, 6, 12.6, -7 + i * 2.6, 2, 0);
+      if (L >= 10) addAirHalo(turret, root, 36, 0xffd258, 0.42, 4);
+      ud.turret = turret; ud.muzzle = new T.Vector3(18 + L * 0.5, 2, 0);
     } else if (type === 'mortar') {
-      add(root, GEO.cyl, stoneDark, 24, 10, 24, 0, 5, 0);
-      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; add(root, GEO.rock, i % 2 ? stone : stoneDark, 6, 6, 6, Math.cos(a) * 24, 9, Math.sin(a) * 24); }
-      const turret = group(root, 0, 12, 0);
-      const barrel = group(turret, 0, 4, 0); barrel.rotation.z = 0.9;
-      add(barrel, GEO.cylBase, mat(0x4a3424, { rough: 0.6 }), 9, 26, 9);
-      add(barrel, GEO.torus, gold, 9, 9, 4, 0, 26, 0).rotation.x = Math.PI / 2;
-      add(barrel, GEO.sphereLo, holeM, 7, 2, 7, 0, 26.5, 0, false);
-      ud.turret = turret; ud.barrel = barrel; ud.muzzle = new T.Vector3(20, 28, 0);
+      add(root, GEO.cyl, tm, 24 + L * 0.4, 10 + L * 0.5, 24 + L * 0.4, 0, 5 + L * 0.25, 0);
+      tierPlinth(root, L, 27, 4);
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; add(root, GEO.rock, i % 2 ? stone : tm, 5.5 + L * 0.15, 6 + L * 0.2, 5.5 + L * 0.15, Math.cos(a) * 24, 9, Math.sin(a) * 24); }
+      const turret = group(root, 0, 12 + L * 0.5, 0);
+      if (L >= 5) {
+        // Shield plates & stacked shells
+        for (const s of [-1, 1]) add(turret, GEO.box, L >= 8 ? obsidianM : ironM, 14, 13, 3, 2, 8, s * 12);
+        for (let i = 0; i < 3; i++) add(root, GEO.sphere, amberGlow, 3.2, 3.2, 3.2, -16 + i * 5, 11, -14);
+      }
+      const barrel = group(turret, 0, 4, 0); barrel.rotation.z = 0.88;
+      const bMat = L >= 8 ? obsidianM : L >= 5 ? ironM : mat(0x4a3424, { rough: 0.6 });
+      add(barrel, GEO.cylBase, bMat, 9 + L * 0.25, 26 + L * 0.8, 9 + L * 0.25);
+      add(barrel, GEO.torus, L >= 5 ? gold : copperM, 9 + L * 0.25, 9 + L * 0.25, 4, 0, 26 + L * 0.8, 0).rotation.x = Math.PI / 2;
+      if (L >= 4) add(barrel, GEO.torus, trim, 9.5 + L * 0.2, 9.5 + L * 0.2, 2.2, 0, 14, 0).rotation.x = Math.PI / 2;
+      add(barrel, GEO.sphereLo, L >= 9 ? amberGlow : holeM, 7, 2, 7, 0, 26.5 + L * 0.8, 0, false);
+      if (L >= 10) addAirHalo(turret, root, 40, 0xff9a3c, 0.42, 20);
+      ud.turret = turret; ud.barrel = barrel; ud.muzzle = new T.Vector3(20, 28 + L * 0.8, 0);
     } else if (type === 'lantern') {
-      add(root, GEO.cyl, twigDark, 16, 6, 16, 0, 3, 0);
-      add(root, GEO.taperBase, twig, 4, 46, 4, 0, 6, 0);
-      const cage = group(root, 0, 56, 0);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(cage, GEO.cyl, twigDark, 1, 22, 1, Math.cos(a) * 11, 0, Math.sin(a) * 11); }
-      add(cage, GEO.coneBase, leafM, 15, 10, 15, 0, 10, 0);
-      const orbMat = mat(0xeaff7a, { rough: 0.1, emissive: 0x8cf442, ei: 1.5, unique: true });
-      const orb = add(cage, GEO.sphere, orbMat, 8, 9, 8, 0, -1, 0, false);
-      addAirHalo(cage, root, 36, 0x8cff70, 0.46, -1);
-      addGroundGlow(root, 98, 0x70ff74, 0.36);
-      ud.orb = orb; ud.glowMat = orbMat; ud.baseEI = 1.5; ud.turret = cage; ud.muzzle = new T.Vector3(0, 0, 0);
+      const hgt = 44 + L * 2.2;
+      add(root, GEO.cyl, L >= 3 ? stoneDark : twigDark, 16 + L * 0.3, 6 + L * 0.3, 16 + L * 0.3, 0, 3, 0);
+      tierPlinth(root, L, 21, 3.5);
+      add(root, GEO.taperBase, tm, 4 + L * 0.15, hgt, 4 + L * 0.15, 0, 6, 0);
+      if (L >= 3) {
+        for (let i = 0; i < 4; i++) {
+          const a = i / 4 * Math.PI * 2;
+          const s = add(root, GEO.cylBase, trim, 1.3, 24, 1.3, Math.cos(a) * 12, 4, Math.sin(a) * 12);
+          s.rotation.set(Math.sin(a) * 0.38, 0, -Math.cos(a) * 0.38);
+        }
+      }
+      const cage = group(root, 0, hgt + 10, 0);
+      const bars = 6 + (L >= 6 ? 2 : 0);
+      for (let i = 0; i < bars; i++) { const a = i / bars * Math.PI * 2; add(cage, GEO.cyl, trim, 1.05, 22 + L * 0.4, 1.05, Math.cos(a) * (11 + L * 0.2), 0, Math.sin(a) * (11 + L * 0.2)); }
+      add(cage, GEO.coneBase, L >= 7 ? gold : leafM, 15 + L * 0.3, 10 + L * 0.3, 15 + L * 0.3, 0, 10, 0);
+      if (L >= 5) {
+        add(cage, GEO.torus, L >= 8 ? gold : copperM, 12.5, 12.5, 1.6, 0, -9, 0).rotation.x = Math.PI / 2;
+      }
+      if (L >= 7) {
+        // Side floating wisp globes
+        const orbSpin = group(cage, 0, 0, 0); orbSpin.userData.y0 = 0;
+        const wN = L >= 10 ? 4 : 2;
+        for (let i = 0; i < wN; i++) {
+          const a = i / wN * Math.PI * 2;
+          add(orbSpin, GEO.sphereLo, emeraldGlow, 2.8, 2.8, 2.8, Math.cos(a) * 18, 0, Math.sin(a) * 18, false);
+        }
+        ud.orbSpin = orbSpin;
+      }
+      const orbCol = L >= 8 ? 0x9effc8 : 0xeaff7a;
+      const orbMat = mat(orbCol, { rough: 0.1, emissive: L >= 8 ? 0x3cffaa : 0x8cf442, ei: 1.45 + L * 0.08, unique: true });
+      ud.mats.push(orbMat);
+      const orb = add(cage, GEO.sphere, orbMat, 7.6 + L * 0.2, 8.6 + L * 0.2, 7.6 + L * 0.2, 0, -1, 0, false);
+      addAirHalo(cage, root, 36 + L * 2, 0x8cff70, 0.44 + L * 0.02, -1);
+      addGroundGlow(root, 96 + L * 4, 0x70ff74, 0.34 + L * 0.015);
+      ud.orb = orb; ud.glowMat = orbMat; ud.baseEI = 1.45 + L * 0.08; ud.turret = cage; ud.muzzle = new T.Vector3(0, 0, 0);
     } else if (type === 'lens') {
-      add(root, GEO.cyl, stoneDark, 22, 8, 22, 0, 4, 0);
-      for (const s of [1, -1]) add(root, GEO.taperBase, twigDark, 3, 50, 3, 0, 6, s * 16);
-      const turret = group(root, 0, 48, 0);
-      const ring = add(turret, GEO.torus, gold, 15, 15, 6, 0, 0, 0); ring.rotation.y = Math.PI / 2;
-      const lensMat = mat(0xbfe8ff, { rough: 0.02, metal: 0.1, emissive: 0x3a7aa0, ei: 0.7, opacity: 0.72, unique: true });
-      add(turret, GEO.sphere, lensMat, 4, 14, 14, 0, 0, 0, false);
-      addAirHalo(turret, root, 30, 0x7ce6ff, 0.34, 0);
-      addGroundGlow(root, 68, 0x78d8ff, 0.25);
-      ud.glowMat = lensMat; ud.baseEI = 0.7; ud.turret = turret; ud.muzzle = new T.Vector3(6, 0, 0);
+      add(root, GEO.cyl, tm, 22 + L * 0.4, 8 + L * 0.4, 22 + L * 0.4, 0, 4 + L * 0.2, 0);
+      tierPlinth(root, L, 26, 3.5);
+      const colH = 48 + L * 1.4;
+      for (const s of [1, -1]) add(root, GEO.taperBase, trim, 3.2 + L * 0.1, colH, 3.2 + L * 0.1, 0, 6, s * 16);
+      if (L >= 4) add(root, GEO.box, trim, 6, 3, 34, 0, 26, 0);
+      const turret = group(root, 0, colH, 0);
+      const ring = add(turret, GEO.torus, L >= 5 ? gold : copperM, 15 + L * 0.25, 15 + L * 0.25, 5.5, 0, 0, 0); ring.rotation.y = Math.PI / 2;
+      if (L >= 6) {
+        // Focusing prism wings & secondary condenser lens
+        for (const s of [-1, 1]) add(turret, GEO.coneBase, crystalM, 3, 12, 3, -5, 0, s * 18).rotation.z = Math.PI / 2;
+        add(turret, GEO.sphere, crystalM, 2.5, 9, 9, -8, 0, 0, false);
+      }
+      if (L >= 8) {
+        const ring2 = add(turret, GEO.torus, L >= 9 ? obsidianM : ironM, 19, 19, 2.2, 0, 0, 0); ring2.rotation.x = Math.PI / 4;
+      }
+      const lensMat = mat(L >= 9 ? 0xddf8ff : 0xbfe8ff, { rough: 0.02, metal: 0.12, emissive: L >= 8 ? 0x52c8ff : 0x3a7aa0, ei: 0.7 + L * 0.06, opacity: 0.76, unique: true });
+      ud.mats.push(lensMat);
+      add(turret, GEO.sphere, lensMat, 4, 14 + L * 0.25, 14 + L * 0.25, 0, 0, 0, false);
+      addAirHalo(turret, root, 30 + L * 1.8, 0x7ce6ff, 0.34 + L * 0.02, 0);
+      addGroundGlow(root, 68 + L * 2.5, 0x78d8ff, 0.24 + L * 0.015);
+      ud.glowMat = lensMat; ud.baseEI = 0.7 + L * 0.06; ud.turret = turret; ud.muzzle = new T.Vector3(6, 0, 0);
     } else if (type === 'thorn') {
       add(root, GEO.disc, dirtDark, 17, 1, 17, 0, 0.6, 0, false);
+      if (L >= 3) add(root, GEO.torus, trim, 15, 15, 2, 0, 1.4, 0, false).rotation.x = Math.PI / 2;
       const sp = group(root);
-      for (let i = 0; i < 9; i++) { const a = i * 2.4, rr = (i % 3) * 5; const c = add(sp, GEO.coneBase, mat(0x8a5a2a, { rough: 0.7 }), 2, 13, 2, Math.cos(a) * rr, 0, Math.sin(a) * rr); c.rotation.set(Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3); }
+      const cnt = 8 + L;
+      const spMat = L >= 8 ? ironM : L >= 5 ? copperM : mat(0x8a5a2a, { rough: 0.7 });
+      for (let i = 0; i < cnt; i++) {
+        const a = i * 2.39, rr = (i % 3) * 4.8;
+        const c = add(sp, GEO.coneBase, (L >= 9 && i % 3 === 0) ? amberGlow : spMat, 2 + L * 0.07, 12 + L * 0.55, 2 + L * 0.07, Math.cos(a) * rr, 0, Math.sin(a) * rr);
+        c.rotation.set(Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3);
+      }
       ud.spikes = sp;
     } else if (type === 'sap') {
       add(root, GEO.disc, dirtDark, 18, 1, 18, 0, 0.5, 0, false);
-      const pool = add(root, GEO.disc, mat(0xd98a1a, { rough: 0.05, emissive: 0x6a3400, ei: 0.6 }), 15, 1, 15, 0, 1.4, 0, false);
+      if (L >= 3) add(root, GEO.torus, trim, 16, 16, 2.2, 0, 1.5, 0).rotation.x = Math.PI / 2;
+      const pool = add(root, GEO.disc, mat(L >= 7 ? 0xffa624 : 0xd98a1a, { rough: 0.05, emissive: L >= 6 ? 0x9a4a00 : 0x6a3400, ei: 0.6 + L * 0.05 }), 15 + L * 0.25, 1, 15 + L * 0.25, 0, 1.4, 0, false);
       pool.receiveShadow = true;
-      for (let i = 0; i < 5; i++) add(root, GEO.sphereLo, resinM, 2.2, 1.4, 2.2, Math.cos(i * 1.3) * 8, 2, Math.sin(i * 1.3) * 8, false);
-      addGroundGlow(root, 44, 0xeba238, 0.24);
+      for (let i = 0; i < 4 + Math.floor(L * 0.7); i++) add(root, GEO.sphereLo, resinM, 2.2, 1.4 + L * 0.06, 2.2, Math.cos(i * 1.3) * 8.5, 2, Math.sin(i * 1.3) * 8.5, false);
+      if (L >= 6) {
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; add(root, GEO.cylBase, trim, 1.4, 8, 1.4, Math.cos(a) * 16, 0, Math.sin(a) * 16); }
+      }
+      addGroundGlow(root, 44 + L * 1.5, 0xeba238, 0.24 + L * 0.015);
       ud.pool = pool;
     } else if (type === 'spore') {
       add(root, GEO.disc, dirtDark, 17, 1, 17, 0, 0.6, 0, false);
+      if (L >= 4) add(root, GEO.torus, trim, 15, 15, 2, 0, 1.4, 0).rotation.x = Math.PI / 2;
       const puff = group(root);
-      const pm = mat(0xcfc69a, { rough: 0.85 });
-      add(puff, GEO.sphere, pm, 9, 7, 9, 0, 5, 0);
+      const pm = mat(L >= 7 ? 0xdde0a4 : 0xcfc69a, { rough: 0.8 });
+      add(puff, GEO.sphere, pm, 8.5 + L * 0.25, 6.8 + L * 0.2, 8.5 + L * 0.25, 0, 5, 0);
       add(puff, GEO.sphere, mat(0xb8ae80, { rough: 0.9 }), 5, 4, 5, 7, 3, 4);
       add(puff, GEO.sphere, mat(0xb8ae80, { rough: 0.9 }), 4, 3.4, 4, -6, 2.6, -5);
-      for (let i = 0; i < 6 + L; i++) { const a = i * 2.1; add(puff, GEO.sphereLo, mat(0x9cbf5a, { rough: 0.6, emissive: 0x2a4a0a, ei: 0.4 }), 1, 1, 1, Math.cos(a) * 6, 10 + (i % 2), Math.sin(a) * 6, false); }
-      addGroundGlow(root, 40, 0x7ee874, 0.22);
+      for (let i = 0; i < 5 + L; i++) { const a = i * 2.1; add(puff, GEO.sphereLo, emeraldGlow, 1.1 + L * 0.04, 1.1 + L * 0.04, 1.1 + L * 0.04, Math.cos(a) * 6.5, 10 + (i % 2), Math.sin(a) * 6.5, false); }
+      addGroundGlow(root, 40 + L * 1.5, 0x7ee874, 0.22 + L * 0.015);
       ud.spikes = puff;
     } else if (type === 'snap') {
       add(root, GEO.disc, dirtDark, 16, 1, 16, 0, 0.6, 0, false);
+      if (L >= 4) add(root, GEO.torus, trim, 14.5, 14.5, 1.8, 0, 1.3, 0).rotation.x = Math.PI / 2;
+      if (L >= 6) {
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI / 2 + 0.4;
+          const lf = add(root, GEO.leaf, leafM2, 11, 1, 8, Math.cos(a) * 14, 1.8, Math.sin(a) * 14);
+          lf.rotation.y = -a;
+        }
+      }
       const jaw = group(root);
-      const pod = mat(0x5f8a2a, { rough: 0.55 });
-      const tooth = mat(0xf2ead0, { rough: 0.5 });
+      const pod = mat(L >= 8 ? 0x3b7628 : 0x5f8a2a, { rough: 0.5 });
+      const tooth = L >= 7 ? ironM : mat(0xf2ead0, { rough: 0.5 });
       for (const s of [1, -1]) {
         const half = group(jaw, 0, 2, 0); half.rotation.x = s * 0.55;
-        add(half, GEO.hemi, pod, 12, 6, 7, 0, 0, s * 1.5).rotation.x = s * Math.PI / 2;
-        for (let i = 0; i < 6; i++) add(half, GEO.coneBase, tooth, 1, 4, 1, -10 + i * 4, 0, s * 7.5, false).rotation.x = s * -Math.PI / 2;
+        add(half, GEO.hemi, pod, 11.5 + L * 0.25, 6 + L * 0.15, 7, 0, 0, s * 1.5).rotation.x = s * Math.PI / 2;
+        const teethN = 5 + Math.floor(L / 2);
+        for (let i = 0; i < teethN; i++) {
+          const tx = -9 + (18 * i / Math.max(1, teethN - 1));
+          add(half, GEO.coneBase, tooth, 1 + L * 0.03, 4 + L * 0.2, 1 + L * 0.03, tx, 0, s * 7.5, false).rotation.x = s * -Math.PI / 2;
+        }
       }
-      add(jaw, GEO.sphereLo, mat(0xd63a2a, { rough: 0.4 }), 4, 2, 4, 0, 1.5, 0, false);
+      add(jaw, GEO.sphereLo, L >= 7 ? amberGlow : mat(0xd63a2a, { rough: 0.4 }), 4 + L * 0.12, 2 + L * 0.08, 4 + L * 0.12, 0, 1.5, 0, false);
+      if (L >= 9) {
+        for (let i = 0; i < 3; i++) add(jaw, GEO.coneBase, obsidianM, 1.4, 5, 1.4, (i - 1) * 4, 2, 0, false);
+      }
       ud.spikes = jaw;
     } else if (type === 'ember') {
       add(root, GEO.disc, mat(0x1e140c, { rough: 1 }), 18, 1, 18, 0, 0.6, 0, false);
       const coals = group(root);
-      const hot = mat(0xff6a1a, { rough: 0.5, emissive: 0xff4a0a, ei: 1.2, unique: true });
-      for (let i = 0; i < 9 + L; i++) { const a = i * 2.4, rr = 3 + (i % 3) * 4; add(coals, GEO.rock, i % 3 ? mat(0x2a1a12, { rough: 0.9, flat: true }) : hot, 3.5, 2.6, 3.5, Math.cos(a) * rr, 2, Math.sin(a) * rr); }
-      for (let i = 0; i < 6; i++) add(root, GEO.rock, stoneDark, 4, 3, 4, Math.cos(i) * 16, 2, Math.sin(i) * 16);
-      addGroundGlow(root, 54, 0xff8232, 0.30);
-      ud.glowMat = hot; ud.baseEI = 1.2; ud.spikes = coals;
+      const hot = mat(0xff6a1a, { rough: 0.45, emissive: 0xff4a0a, ei: 1.15 + L * 0.07, unique: true });
+      ud.mats.push(hot);
+      for (let i = 0; i < 8 + L; i++) { const a = i * 2.4, rr = 3 + (i % 3) * 4; add(coals, GEO.rock, i % (L >= 6 ? 2 : 3) ? mat(0x2a1a12, { rough: 0.9, flat: true }) : hot, 3.5, 2.6 + L * 0.08, 3.5, Math.cos(a) * rr, 2, Math.sin(a) * rr); }
+      for (let i = 0; i < 6 + Math.floor(L / 2); i++) add(root, GEO.rock, L >= 6 ? obsidianM : stoneDark, 4, 3 + L * 0.15, 4, Math.cos(i) * 16, 2, Math.sin(i) * 16);
+      addGroundGlow(root, 54 + L * 1.8, 0xff8232, 0.28 + L * 0.015);
+      ud.glowMat = hot; ud.baseEI = 1.15 + L * 0.07; ud.spikes = coals;
     } else if (type === 'web') {
-      const silk = mat(0xf4f2ea, { rough: 0.3, opacity: 0.75, side: T.DoubleSide });
-      for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.785; add(root, GEO.taperBase, twigDark, 1.6, 44, 1.6, Math.cos(a) * 17, 0, Math.sin(a) * 17); }
-      const net = group(root, 0, 40, 0);
-      for (let i = 0; i < 4; i++) { const r2 = add(net, GEO.torus, silk, 4 + i * 4.5, 4 + i * 4.5, 0.6, 0, 0, 0, false); r2.rotation.x = Math.PI / 2; }
-      for (let i = 0; i < 8; i++) { const sp = add(net, GEO.box, silk, 34, 0.4, 0.4, 0, 0, 0, false); sp.rotation.y = i / 8 * Math.PI; }
+      const silk = mat(L >= 7 ? 0xe0f6ff : 0xf4f2ea, { rough: 0.3, opacity: 0.78, side: T.DoubleSide });
+      const postN = L >= 6 ? 6 : 4;
+      for (let i = 0; i < postN; i++) { const a = i / postN * Math.PI * 2 + 0.785; add(root, GEO.taperBase, trim, 1.6 + L * 0.06, 42 + L * 1.1, 1.6 + L * 0.06, Math.cos(a) * 17, 0, Math.sin(a) * 17); }
+      const net = group(root, 0, 38 + L * 1.1, 0);
+      for (let i = 0; i < 4 + Math.floor(L / 4); i++) { const r2 = add(net, GEO.torus, silk, 4 + i * 3.8, 4 + i * 3.8, 0.65, 0, 0, 0, false); r2.rotation.x = Math.PI / 2; }
+      for (let i = 0; i < 8; i++) { const sp = add(net, GEO.box, silk, 34, 0.45, 0.45, 0, 0, 0, false); sp.rotation.y = i / 8 * Math.PI; }
+      if (L >= 8) add(net, GEO.sphereLo, crystalM, 2.8, 2.8, 2.8, 0, 0, 0, false);
       ud.spikes = net;
     } else if (type === 'rockfall') {
       add(root, GEO.disc, dirtDark, 18, 1, 18, 0, 0.6, 0, false);
-      for (const s of [1, -1]) add(root, GEO.taperBase, twig, 2, 46, 2, s * 14, 0, 0);
-      add(root, GEO.cyl, twigDark, 1.4, 30, 1.4, 0, 46, 0).rotation.z = Math.PI / 2;
-      const pile = group(root, 0, 34, 0);
-      add(pile, GEO.cylBase, mat(0xe8e0c8), 0.3, 12, 0.3, 0, 0, 0, false);
-      for (let i = 0; i < 6 + L; i++) add(pile, GEO.rock, i % 2 ? stone : stoneDark, 4.5, 4, 4.5, rand3(-5, 5), -4 + (i % 3) * 3, rand3(-5, 5));
+      for (const s of [1, -1]) add(root, GEO.taperBase, trim, 2 + L * 0.08, 44 + L * 1.2, 2 + L * 0.08, s * 14, 0, 0);
+      add(root, GEO.cyl, tm, 1.5 + L * 0.05, 30, 1.5 + L * 0.05, 0, 44 + L * 1.2, 0).rotation.z = Math.PI / 2;
+      const pile = group(root, 0, 32 + L * 1.1, 0);
+      add(pile, GEO.cylBase, mat(0xe8e0c8), 0.35, 12, 0.35, 0, 0, 0, false);
+      for (let i = 0; i < 5 + L; i++) add(pile, GEO.rock, i % 2 ? (L >= 8 ? obsidianM : stone) : stoneDark, 4.5, 4, 4.5, rand3(-5, 5), -4 + (i % 3) * 3, rand3(-5, 5));
       ud.spikes = pile;
     } else if (type === 'amberspike') {
       add(root, GEO.disc, dirtDark, 17, 1, 17, 0, 0.6, 0, false);
+      if (L >= 4) add(root, GEO.torus, L >= 8 ? gold : copperM, 15.5, 15.5, 2, 0, 1.5, 0).rotation.x = Math.PI / 2;
       const sp = group(root);
-      for (let i = 0; i < 7; i++) { const a = i * 2.4, rr = (i % 3) * 5; const c = add(sp, GEO.coneBase, amberGlow, 2.6, 15, 2.6, Math.cos(a) * rr, 0, Math.sin(a) * rr); c.rotation.set(Math.sin(a) * 0.25, 0, Math.cos(a) * 0.25); }
-      addGroundGlow(root, 46, 0xffb840, 0.26);
+      for (let i = 0; i < 6 + Math.floor(L * 0.8); i++) {
+        const a = i * 2.39, rr = (i % 3) * 4.8;
+        const c = add(sp, GEO.coneBase, L >= 9 && i % 2 ? crystalM : amberGlow, 2.5 + L * 0.08, 14 + L * 0.7, 2.5 + L * 0.08, Math.cos(a) * rr, 0, Math.sin(a) * rr);
+        c.rotation.set(Math.sin(a) * 0.25, 0, Math.cos(a) * 0.25);
+      }
+      addGroundGlow(root, 46 + L * 1.5, 0xffb840, 0.25 + L * 0.015);
       ud.spikes = sp;
+    } else if (type === 'farm') {
+      const mh = 18 + L * 1.5;
+      add(root, GEO.disc, dirtDark, 30, 1, 30, 0, 0.7, 0, false);
+      dirtMound(root, 26 + L * 0.2, mh, dirt, 6);
+      tierPlinth(root, L, 29, 3.8);
+      if (L >= 3) {
+        // Shaded pergola posts & leaf canopy
+        const posts = L >= 6 ? 4 : 3;
+        for (let i = 0; i < posts; i++) {
+          const a = i / posts * Math.PI * 2 + 0.4;
+          add(root, GEO.cylBase, trim, 1.8, 24 + L * 1.1, 1.8, Math.cos(a) * 23, 0, Math.sin(a) * 23);
+        }
+        add(root, GEO.torus, trim, 23, 23, 1.8, 0, 23 + L * 1.1, 0).rotation.x = Math.PI / 2;
+      }
+      const leafN = 3 + Math.min(5, Math.ceil(L * 0.6));
+      for (let i = 0; i < leafN; i++) {
+        const a = i / leafN * Math.PI * 2 + 0.3;
+        const l = add(root, GEO.leaf, i % 2 ? leafM : leafM2, 22 + L * 0.5, 1, 16 + L * 0.3, Math.cos(a) * 14, mh * 0.78, Math.sin(a) * 14);
+        l.rotation.y = -a; l.rotation.z = -0.32;
+      }
+      const vatMat = mat(L >= 8 ? 0xffcb45 : 0xf4b43e, { rough: 0.1, emissive: L >= 6 ? 0x9a5c00 : 0x5c3400, ei: 0.55 + L * 0.06, unique: true });
+      ud.mats.push(vatMat);
+      ud.tank = add(root, GEO.sphere, vatMat, 9.5 + L * 0.3, 11 + L * 0.3, 9.5 + L * 0.3, 0, mh + 6, 0);
+      add(root, GEO.torus, L >= 7 ? gold : copperM, 9.8 + L * 0.3, 9.8 + L * 0.3, 1.8, 0, mh + 4, 0).rotation.x = Math.PI / 2;
+      if (L >= 5) {
+        for (const s of [-1, 1]) {
+          add(root, GEO.cyl, resinM, 5 + L * 0.1, 11 + L * 0.4, 5 + L * 0.1, s * 17, 7, 10);
+          add(root, GEO.torus, trim, 5.4, 5.4, 1.2, s * 17, 12 + L * 0.4, 10, false).rotation.x = Math.PI / 2;
+        }
+      }
+      if (L >= 8) {
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI / 2;
+          add(root, GEO.rock1, i % 2 ? crystalM : amberGlow, 3.2, 6, 3.2, Math.cos(a) * 14, mh + 3, Math.sin(a) * 14, false);
+        }
+      }
+      addGroundGlow(root, 58 + L * 2, 0xffd05a, 0.24 + L * 0.015);
+      ud.glowMat = vatMat; ud.baseEI = 0.55 + L * 0.06;
+      ud.drop = add(root, GEO.sphere, amberGlow, 4.2 + L * 0.12, 5.5 + L * 0.15, 4.2 + L * 0.12, 0, mh + 20 + L * 0.6, 0);
     } else if (type === 'fungus') {
       add(root, GEO.disc, mat(0x3a2a18, { rough: 1 }), 30, 1, 30, 0, 0.8, 0, false);
-      dirtMound(root, 26, 10 + L * 2, mat(0x5a4426, { rough: 1 }), 4);
-      const fm = [mat(0xe8dcc0, { rough: 0.7 }), mat(0xd8a86a, { rough: 0.6 }), mat(0xb88aa8, { rough: 0.6 })];
-      for (let i = 0; i < 5 + L * 2; i++) { const a = i * 2.39, rr = 6 + (i % 4) * 5; const g2 = group(root, Math.cos(a) * rr, 8 + L * 2 - rr * 0.25, Math.sin(a) * rr); const sz = 4 + (i % 3) * 2; add(g2, GEO.cylBase, fm[0], sz * 0.25, sz * 1.2, sz * 0.25); add(g2, GEO.hemi, fm[1 + (i % 2)], sz, sz * 0.6, sz, 0, sz * 1.15, 0); }
+      dirtMound(root, 26 + L * 0.2, 10 + L * 1.4, mat(0x5a4426, { rough: 1 }), 4);
+      tierPlinth(root, L, 29, 3.5);
+      const fm = [mat(0xe8dcc0, { rough: 0.7 }), mat(0xd8a86a, { rough: 0.6 }), mat(L >= 7 ? 0x6ad8b8 : 0xb88aa8, { rough: 0.55, emissive: L >= 7 ? 0x185a48 : 0, ei: 0.45 })];
+      for (let i = 0; i < 5 + Math.ceil(L * 1.4); i++) {
+        const a = i * 2.39, rr = 6 + (i % 4) * 4.8;
+        const g2 = group(root, Math.cos(a) * rr, 8 + L * 1.4 - rr * 0.22, Math.sin(a) * rr);
+        const sz = 4 + (i % 3) * 1.8 + L * 0.15;
+        add(g2, GEO.cylBase, fm[0], sz * 0.25, sz * 1.2, sz * 0.25);
+        add(g2, GEO.hemi, fm[1 + (i % 2)], sz, sz * 0.6, sz, 0, sz * 1.15, 0);
+      }
       for (let i = 0; i < 6; i++) { const l = add(root, GEO.leaf, leafDry, 14, 1, 12, Math.cos(i) * 24, 2, Math.sin(i) * 24); l.rotation.y = i; }
-      addGroundGlow(root, 58, 0x6cffaa, 0.26);
-      ud.drop = add(root, GEO.sphere, amberGlow, 4, 5, 4, 0, 36 + L * 4, 0);
+      addGroundGlow(root, 56 + L * 2, 0x6cffaa, 0.25 + L * 0.015);
+      ud.drop = add(root, GEO.sphere, amberGlow, 4, 5, 4, 0, 34 + L * 2.4, 0);
     } else if (type === 'granary') {
       add(root, GEO.disc, dirtDark, 30, 1, 30, 0, 0.8, 0, false);
-      const shell = mat(0xb08a52, { rough: 0.7 });
-      add(root, GEO.cyl, shell, 20, 30 + L * 3, 20, 0, 15 + L * 1.5, 0);
-      for (let i = 0; i < 3 + L; i++) add(root, GEO.torus, twigDark, 20.5, 20.5, 2.4, 0, 6 + i * (24 + L * 3) / (3 + L), 0, false).rotation.x = Math.PI / 2;
-      add(root, GEO.cone, leafDry, 25, 22, 25, 0, 41 + L * 3, 0);
+      tierPlinth(root, L, 29, 4);
+      const shH = 30 + L * 2.2;
+      const shell = mat(L >= 8 ? 0x8a6d38 : 0xb08a52, { rough: 0.65, metal: L >= 8 ? 0.35 : 0 });
+      add(root, GEO.cyl, shell, 20 + L * 0.3, shH, 20 + L * 0.3, 0, shH * 0.5, 0);
+      for (let i = 0; i < 3 + Math.min(6, L); i++) add(root, GEO.torus, trim, 20.5 + L * 0.3, 20.5 + L * 0.3, 2.4, 0, 6 + i * (shH - 6) / (3 + Math.min(6, L)), 0, false).rotation.x = Math.PI / 2;
+      add(root, GEO.cone, L >= 7 ? gold : leafDry, 25 + L * 0.4, 22 + L * 0.5, 25 + L * 0.4, 0, shH + 11, 0);
+      if (L >= 5) add(root, GEO.rock1, gem, 4.5, 6, 4.5, 0, shH + 24, 0, false);
       for (let i = 0; i < 6; i++) add(root, GEO.sphere, mat(0xe0c070, { rough: 0.5 }), 3, 4, 3, Math.cos(i) * 26, 3, Math.sin(i) * 26);
-      add(root, GEO.sphereLo, holeM, 6, 7, 2, 0, 10, 20, false);
+      add(root, GEO.sphereLo, holeM, 6, 7, 2, 0, 10, 20 + L * 0.2, false);
     } else if (type === 'dew') {
-      add(root, GEO.cyl, stoneDark, 22, 6, 22, 0, 3, 0);
+      add(root, GEO.cyl, tm, 22 + L * 0.3, 6 + L * 0.3, 22 + L * 0.3, 0, 3, 0);
+      tierPlinth(root, L, 26, 3.5);
+      const stemH = 40 + L * 2.4;
       const stem = group(root);
-      add(stem, GEO.cylBase, mat(0x4e7d2a), 2.2, 42 + L * 4, 2.2);
-      for (let i = 0; i < 3 + Math.min(3, L); i++) { const a = i * 2.1; const l = add(stem, GEO.leaf, i % 2 ? leafM : leafM2, 30, 1, 30, Math.cos(a) * 4, 18 + i * 7, Math.sin(a) * 4); l.rotation.y = -a; l.rotation.z = -0.4; }
-      const dm = mat(0xbfe8ff, { rough: 0.02, emissive: 0x2a6a90, ei: 0.5, opacity: 0.8, unique: true });
-      ud.drop = add(stem, GEO.sphere, dm, 8, 8, 8, 0, 50 + L * 4, 0);
-      for (let i = 0; i < 4; i++) add(root, GEO.sphere, dm, 2.5, 2.5, 2.5, Math.cos(i * 1.6) * 16, 7, Math.sin(i * 1.6) * 16, false);
-      addAirHalo(stem, root, 28, 0x7eeeff, 0.36, 50 + L * 4);
-      addGroundGlow(root, 64, 0x76e8ff, 0.25);
-      ud.glowMat = dm; ud.baseEI = 0.5;
+      add(stem, GEO.cylBase, mat(0x4e7d2a), 2.2 + L * 0.12, stemH, 2.2 + L * 0.12);
+      for (let i = 0; i < 3 + Math.min(5, Math.ceil(L / 2)); i++) {
+        const a = i * 2.1;
+        const l = add(stem, GEO.leaf, i % 2 ? leafM : leafM2, 28 + L * 0.6, 1, 28 + L * 0.6, Math.cos(a) * 4, 16 + i * 5.2, Math.sin(a) * 4);
+        l.rotation.y = -a; l.rotation.z = -0.38;
+      }
+      if (L >= 6) {
+        add(stem, GEO.torus, L >= 9 ? gold : crystalM, 13, 13, 1.8, 0, stemH + 8, 0, false).rotation.x = Math.PI / 2;
+      }
+      const dm = mat(0xbfe8ff, { rough: 0.02, emissive: 0x2a6a90, ei: 0.5 + L * 0.06, opacity: 0.82, unique: true });
+      ud.mats.push(dm);
+      ud.drop = add(stem, GEO.sphere, dm, 7.6 + L * 0.25, 7.6 + L * 0.25, 7.6 + L * 0.25, 0, stemH + 8, 0);
+      for (let i = 0; i < 4 + (L >= 5 ? 2 : 0); i++) add(root, GEO.sphere, dm, 2.5, 2.5, 2.5, Math.cos(i * 1.4) * 16, 7, Math.sin(i * 1.4) * 16, false);
+      addAirHalo(stem, root, 28 + L * 1.8, 0x7eeeff, 0.36 + L * 0.02, stemH + 8);
+      addGroundGlow(root, 64 + L * 2, 0x76e8ff, 0.25 + L * 0.015);
+      ud.glowMat = dm; ud.baseEI = 0.5 + L * 0.06;
     } else if (type === 'nectar') {
       add(root, GEO.disc, mat(0x4f6b2a, { rough: 1 }), 30, 1, 30, 0, 0.8, 0, false);
-      const petal = mat(0xe86a9a, { rough: 0.5, side: T.DoubleSide });
-      const fl = group(root, 0, 20 + L * 3, 0);
-      add(root, GEO.cylBase, mat(0x4e7d2a), 3, 20 + L * 3, 3);
-      for (let i = 0; i < 8; i++) { const l = add(fl, GEO.leaf, petal, 24, 1, 16, 0, 0, 0); l.rotation.y = i / 8 * Math.PI * 2; l.rotation.z = -0.5; }
-      add(fl, GEO.sphere, mat(0xf4c43e, { rough: 0.4 }), 7, 4, 7, 0, 2, 0);
-      ud.tank = add(root, GEO.sphere, resinM, 9, 9, 9, 18, 9, 10);
-      add(root, GEO.sphere, resinM, 6, 6, 6, -16, 6, 14);
-      addGroundGlow(root, 54, 0xffc056, 0.24);
-      ud.drop = add(fl, GEO.sphere, amberGlow, 3, 4, 3, 0, 12, 0);
+      tierPlinth(root, L, 29, 3.5);
+      const flH = 20 + L * 2.0;
+      const petal = mat(L >= 8 ? 0xff76b2 : 0xe86a9a, { rough: 0.45, side: T.DoubleSide });
+      const fl = group(root, 0, flH, 0);
+      add(root, GEO.cylBase, mat(0x4e7d2a), 3 + L * 0.12, flH, 3 + L * 0.12);
+      const pCount = 8 + (L >= 6 ? 4 : 0);
+      for (let i = 0; i < pCount; i++) { const l = add(fl, GEO.leaf, petal, 23 + L * 0.4, 1, 15, 0, 0, 0); l.rotation.y = i / pCount * Math.PI * 2; l.rotation.z = -0.5; }
+      add(fl, GEO.sphere, mat(0xf4c43e, { rough: 0.4 }), 7 + L * 0.15, 4, 7 + L * 0.15, 0, 2, 0);
+      ud.tank = add(root, GEO.sphere, resinM, 9 + L * 0.2, 9 + L * 0.2, 9 + L * 0.2, 18, 9, 10);
+      add(root, GEO.sphere, resinM, 6 + L * 0.15, 6 + L * 0.15, 6 + L * 0.15, -16, 6, 14);
+      addGroundGlow(root, 54 + L * 2, 0xffc056, 0.24 + L * 0.015);
+      ud.drop = add(fl, GEO.sphere, amberGlow, 3.2 + L * 0.1, 4.2, 3.2 + L * 0.1, 0, 12, 0);
     } else if (type === 'brood') {
-      dirtMound(root, 34, 26 + L * 3, mat(0x7a5a38, { rough: 0.95 }), 11);
-      const egg = mat(0xfff6e0, { rough: 0.35, emissive: 0x3a2a10, ei: 0.3 });
-      for (let i = 0; i < 6 + L * 2; i++) { const a = i * 2.39, p = moundPoint(34, 26 + L * 3, a, 0.3 + (i % 3) * 0.2); add(root, GEO.sphere, egg, 3.2, 4.4, 3.2, p.x, p.y + 2, p.z); }
-      entrance(root, 34, 26 + L * 3, Math.PI * 0.5, 0.15, 9);
-      const pole = group(root, 0, 24 + L * 3, 0); add(pole, GEO.cylBase, twigDark, 1.4, 20, 1.4); const flag = new T.Mesh(new T.PlaneGeometry(16, 10, 4, 2), mat(0xf4f2ea, { side: T.DoubleSide })); flag.position.set(8, 15, 0); pole.add(flag); ud.flag = flag;
+      const mh = 25 + L * 2.0;
+      dirtMound(root, 34, mh, mat(0x7a5a38, { rough: 0.95 }), 11);
+      tierPlinth(root, L, 33, 3.5);
+      const egg = mat(0xfff6e0, { rough: 0.35, emissive: 0x3a2a10, ei: 0.3 + L * 0.04 });
+      for (let i = 0; i < 6 + Math.min(12, L * 1.4); i++) { const a = i * 2.39, p = moundPoint(34, mh, a, 0.3 + (i % 3) * 0.2); add(root, GEO.sphere, egg, 3.2, 4.4, 3.2, p.x, p.y + 2, p.z); }
+      entrance(root, 34, mh, Math.PI * 0.5, 0.15, 9);
+      const pole = group(root, 0, mh - 2, 0); add(pole, GEO.cylBase, trim, 1.5, 20 + L, 1.5);
+      const flag = new T.Mesh(new T.PlaneGeometry(16 + L * 0.4, 10, 4, 2), mat(L >= 7 ? 0xffe49a : 0xf4f2ea, { side: T.DoubleSide }));
+      ud.mats.push(flag.material);
+      flag.position.set(8 + L * 0.2, 15 + L * 0.5, 0); pole.add(flag); ud.flag = flag;
     } else if (type === 'amber') {
       add(root, GEO.disc, mat(0x2a1d12, { rough: 1 }), 30, 1, 30, 0, 0.6, 0, false);
-      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(root, GEO.rock, i % 2 ? stone : stoneDark, 6, 5, 6, Math.cos(a) * 27, 3, Math.sin(a) * 27); }
-      for (let i = 0; i < 4 + L; i++) { const a = i * 2.2, rr = (i % 3) * 7; const c = add(root, GEO.rock1, amberGlow, 4, 10 + (i % 3) * 4, 4, Math.cos(a) * rr, 6, Math.sin(a) * rr); c.rotation.set(Math.sin(a) * 0.4, a, Math.cos(a) * 0.4); }
-      add(root, GEO.cylBase, twig, 1.8, 36, 1.8, 16, 0, -14); add(root, GEO.cylBase, twig, 1.8, 36, 1.8, 16, 0, 14);
-      add(root, GEO.cyl, twigDark, 1.6, 30, 1.6, 16, 36, 0).rotation.x = Math.PI / 2;
-      addAirHalo(root, root, 36, 0xffca58, 0.36, 12);
-      addGroundGlow(root, 72, 0xffbd42, 0.30);
-      ud.drop = add(root, GEO.cyl, twigDark, 4, 5, 4, 16, 22, 0);
+      tierPlinth(root, L, 29, 4);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(root, GEO.rock, i % 2 ? stone : tm, 6, 5, 6, Math.cos(a) * 27, 3, Math.sin(a) * 27); }
+      for (let i = 0; i < 4 + L; i++) { const a = i * 2.2, rr = (i % 3) * 7; const c = add(root, GEO.rock1, i % 4 === 0 && L >= 8 ? crystalM : amberGlow, 4 + L * 0.15, 10 + (i % 3) * 4 + L * 0.5, 4 + L * 0.15, Math.cos(a) * rr, 6, Math.sin(a) * rr); c.rotation.set(Math.sin(a) * 0.4, a, Math.cos(a) * 0.4); }
+      add(root, GEO.cylBase, trim, 2, 36 + L, 2, 16, 0, -14); add(root, GEO.cylBase, trim, 2, 36 + L, 2, 16, 0, 14);
+      add(root, GEO.cyl, tm, 1.8, 30, 1.8, 16, 36 + L, 0).rotation.x = Math.PI / 2;
+      addAirHalo(root, root, 36 + L * 2, 0xffca58, 0.36, 12);
+      addGroundGlow(root, 72 + L * 2, 0xffbd42, 0.3 + L * 0.015);
+      ud.drop = add(root, GEO.cyl, L >= 7 ? gold : twigDark, 4.2, 5.5, 4.2, 16, 22, 0);
     } else if (type === 'jelly') {
-      add(root, GEO.cyl, mat(0xeadcc0, { rough: 0.45 }), 24, 8, 24, 0, 4, 0);
-      add(root, GEO.torus, gold, 24, 24, 4, 0, 8, 0).rotation.x = Math.PI / 2;
-      const jm = mat(0xfff0a0, { rough: 0.05, emissive: 0xc89a10, ei: 0.7, opacity: 0.85, unique: true });
-      ud.tank = add(root, GEO.sphere, jm, 17, 17, 17, 0, 26, 0);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(root, GEO.taperBase, gold, 2, 40, 2, Math.cos(a) * 20, 6, Math.sin(a) * 20); }
-      const crown = group(root, 0, 46, 0);
-      add(crown, GEO.torus, gold, 8, 8, 3, 0, 0, 0).rotation.x = Math.PI / 2;
-      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(crown, GEO.coneBase, gold, 1.6, 7, 1.6, Math.cos(a) * 8, 0, Math.sin(a) * 8, false); }
-      addAirHalo(root, root, 40, 0xffdf72, 0.36, 28);
-      addGroundGlow(root, 66, 0xffd45e, 0.28);
-      ud.glowMat = jm; ud.baseEI = 0.7;
-      ud.orbSpin = crown; crown.userData.y0 = 46;
+      add(root, GEO.cyl, mat(0xeadcc0, { rough: 0.45 }), 24 + L * 0.3, 8, 24 + L * 0.3, 0, 4, 0);
+      add(root, GEO.torus, gold, 24 + L * 0.3, 24 + L * 0.3, 4, 0, 8, 0).rotation.x = Math.PI / 2;
+      tierPlinth(root, L, 27, 4);
+      const jm = mat(0xfff0a0, { rough: 0.05, emissive: 0xc89a10, ei: 0.7 + L * 0.07, opacity: 0.85, unique: true });
+      ud.mats.push(jm);
+      ud.tank = add(root, GEO.sphere, jm, 16.5 + L * 0.25, 16.5 + L * 0.25, 16.5 + L * 0.25, 0, 26, 0);
+      for (let i = 0; i < 6 + (L >= 6 ? 2 : 0); i++) { const a = i / (6 + (L >= 6 ? 2 : 0)) * Math.PI * 2; add(root, GEO.taperBase, gold, 2, 40 + L * 0.8, 2, Math.cos(a) * 20, 6, Math.sin(a) * 20); }
+      const crown = group(root, 0, 46 + L * 0.8, 0);
+      add(crown, GEO.torus, gold, 8 + L * 0.2, 8 + L * 0.2, 3, 0, 0, 0).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 5 + Math.floor(L / 2); i++) { const a = i / (5 + Math.floor(L / 2)) * Math.PI * 2; add(crown, GEO.coneBase, L >= 8 && i % 2 ? crystalM : gold, 1.6, 7 + L * 0.3, 1.6, Math.cos(a) * (8 + L * 0.2), 0, Math.sin(a) * (8 + L * 0.2), false); }
+      addAirHalo(root, root, 40 + L * 2, 0xffdf72, 0.38, 28);
+      addGroundGlow(root, 66 + L * 2, 0xffd45e, 0.28 + L * 0.015);
+      ud.glowMat = jm; ud.baseEI = 0.7 + L * 0.07;
+      ud.orbSpin = crown; crown.userData.y0 = 46 + L * 0.8;
     } else if (type === 'lighttower') {
-      // Fairy-tale Glowfly Beacon / Night Light Tower
-      add(root, GEO.cyl, stoneDark, 11, 5, 11, 0, 2.5, 0);
-      add(root, GEO.taperBase, twigDark, 3.2, 46 + L * 2.5, 3.2, 0, 5, 0);
-      for (let i = 0; i < 3; i++) {
-        const a = i / 3 * Math.PI * 2;
-        add(root, GEO.cylBase, twig, 1.1, 22, 1.1, Math.cos(a) * 6, 4, Math.sin(a) * 6).rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+      const hgt = 45 + L * 2.0;
+      add(root, GEO.cyl, tm, 11 + L * 0.3, 5 + L * 0.2, 11 + L * 0.3, 0, 2.5, 0);
+      tierPlinth(root, L, 14, 2.5);
+      add(root, GEO.taperBase, trim, 3.2 + L * 0.1, hgt, 3.2 + L * 0.1, 0, 5, 0);
+      for (let i = 0; i < (L >= 6 ? 4 : 3); i++) {
+        const a = i / (L >= 6 ? 4 : 3) * Math.PI * 2;
+        add(root, GEO.cylBase, twig, 1.15, 22 + L * 0.5, 1.15, Math.cos(a) * 6.5, 4, Math.sin(a) * 6.5).rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
       }
-      const headY = 52 + L * 2.5;
+      const headY = hgt + 6;
       const cage = group(root, 0, headY, 0);
-      add(cage, GEO.torus, gold, 6.2, 6.2, 1.4, 0, -5, 0, false).rotation.x = Math.PI / 2;
-      for (let i = 0; i < 4; i++) {
-        const a = i / 4 * Math.PI * 2;
-        add(cage, GEO.cylBase, gold, 0.7, 13, 0.7, Math.cos(a) * 5.8, -5, Math.sin(a) * 5.8, false);
+      add(cage, GEO.torus, L >= 5 ? gold : copperM, 6.4 + L * 0.15, 6.4 + L * 0.15, 1.4, 0, -5, 0, false).rotation.x = Math.PI / 2;
+      if (L >= 4) {
+        add(cage, GEO.torus, L >= 8 ? crystalM : gold, 8.2 + L * 0.15, 8.2 + L * 0.15, 1.2, 0, 1.5, 0, false).rotation.x = Math.PI / 2;
       }
-      add(cage, GEO.coneBase, leafM2, 8.5, 8, 8.5, 0, 7, 0);
-      add(cage, GEO.coneBase, gold, 4.5, 5, 4.5, 0, 12, 0, false);
+      for (let i = 0; i < 4 + (L >= 7 ? 2 : 0); i++) {
+        const a = i / (4 + (L >= 7 ? 2 : 0)) * Math.PI * 2;
+        add(cage, GEO.cylBase, L >= 5 ? gold : twigDark, 0.75, 13 + L * 0.3, 0.75, Math.cos(a) * (5.8 + L * 0.15), -5, Math.sin(a) * (5.8 + L * 0.15), false);
+      }
+      if (L >= 8) {
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI / 2 + 0.4;
+          add(cage, GEO.rock1, crystalM, 2.0, 4.8, 2.0, Math.cos(a) * 9.5, 2, Math.sin(a) * 9.5, false);
+        }
+      }
+      add(cage, GEO.coneBase, L >= 7 ? gold : leafM2, 8.5 + L * 0.2, 8 + L * 0.2, 8.5 + L * 0.2, 0, 7, 0);
+      add(cage, GEO.coneBase, gold, 4.5, 5 + L * 0.2, 4.5, 0, 12, 0, false);
       const bulbMat = new T.MeshStandardMaterial({ color: 0xfff4b0, roughness: 0.12, emissive: 0xffb838, emissiveIntensity: 0.45 });
-      const bulb = new T.Mesh(GEO.sphere, bulbMat); bulb.scale.set(4.8, 5.8, 4.8); bulb.position.set(0, 1.5, 0); cage.add(bulb);
+      const bulb = new T.Mesh(GEO.sphere, bulbMat); bulb.scale.set(4.8 + L * 0.12, 5.8 + L * 0.12, 4.8 + L * 0.12); bulb.position.set(0, 1.5, 0); cage.add(bulb);
       const haloMat = new T.SpriteMaterial({ map: TEX.softGlow, color: 0xffe48a, transparent: true, opacity: 0.12, blending: T.AdditiveBlending, depthWrite: false });
-      const halo = new T.Sprite(haloMat); halo.scale.set(36, 36, 1); halo.position.set(0, 1.5, 0); halo.renderOrder = 3; cage.add(halo);
+      const halo = new T.Sprite(haloMat); halo.scale.set(36 + L, 36 + L, 1); halo.position.set(0, 1.5, 0); halo.renderOrder = 3; cage.add(halo);
       const discMat = new T.MeshBasicMaterial({ map: TEX.softGlow, color: 0xffc858, transparent: true, opacity: 0.0, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
       const disc = new T.Mesh(GEO.planeGround, discMat); disc.scale.set(140 + L * 10, 1, 140 + L * 10); disc.position.set(0, 1.15, 0); disc.renderOrder = 2; disc.visible = false; root.add(disc);
       ud.lampBulb = bulb; ud.lampBulbMat = bulbMat; ud.lampHalo = halo; ud.lampHaloMat = haloMat; ud.lampDisc = disc; ud.lampDiscMat = discMat;
@@ -1157,28 +1513,37 @@ const MODELS = (() => {
     return root;
   }
 
-
-  /* ---------- Per-level adornments: visible progress Lv 1..10 ---------- */
-  const trimMats = [stoneDark, stone, mat(0xb87333, { rough: 0.35, metal: 0.7 }), mat(0xd8dde6, { rough: 0.25, metal: 0.85 }), gold];
+  /* ---------- Per-level adornments: subtle rank trim Lv 2..10 ---------- */
+  const trimMats = [stoneDark, stone, copperM, ironM, gold];
   function adorn(o, level, size) {
     if (level < 2) return;
     const R = size >= 2 ? 31 : 15;
     const tier = level >= 10 ? 4 : level >= 8 ? 3 : level >= 6 ? 2 : level >= 4 ? 1 : 0;
     const tm = trimMats[tier];
-    const n = Math.min(14, 4 + level);
-    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; add(o, GEO.rock, level >= 4 ? tm : stoneDark, R * 0.12, R * 0.1, R * 0.12, Math.cos(a) * R, 1.5, Math.sin(a) * R); }
-    if (level >= 3 && size >= 2) { const r = add(o, GEO.torus, tm, R, R, 3, 0, 2.2, 0); r.rotation.x = Math.PI / 2; }
+    const adornList = [];
     if (level >= 5 && size >= 2) {
       for (const s of [1, -1]) {
-        const p = group(o, s * R * 0.72, 0, R * 0.72);
-        add(p, GEO.cylBase, twigDark, 1, 24 + level, 1);
-        const f = add(p, GEO.box, level >= 8 ? mat(0xb5301c, { rough: 0.6 }) : leafM2, 7, 9, 0.6, 3.6, 18 + level, 0, false);
-        f.userData.flag = true;
+        const p = group(o, s * R * 0.78, 0, R * 0.78);
+        add(p, GEO.cylBase, level >= 8 ? gold : twigDark, 1, 24 + level, 1);
+        const f = add(p, GEO.box, level >= 8 ? red : leafM2, 7.5, 9, 0.6, 3.8, 18 + level, 0, false);
+        f.userData.wave = true;
+        adornList.push(f);
       }
     }
-    if (level >= 7 && size >= 2) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; add(o, GEO.coneBase, tm, 3, 10 + level, 3, Math.cos(a) * R, 0, Math.sin(a) * R); }
-    if (level >= 9 && size >= 2) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; add(o, GEO.sphereLo, amberGlow, 2.6, 2.6, 2.6, Math.cos(a) * R, 12, Math.sin(a) * R, false); }
-    if (level >= 10) { const g = add(o, GEO.disc, mat(0xffd36a, { rough: 1, emissive: 0xf4b43e, ei: 0.6, opacity: 0.35 }), R * 1.15, 1, R * 1.15, 0, 0.9, 0, false); g.material.depthWrite = false; }
+    if (level >= 9 && size >= 2) {
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * Math.PI * 2;
+        add(o, GEO.sphereLo, amberGlow, 2.4, 2.4, 2.4, Math.cos(a) * R, 12, Math.sin(a) * R, false);
+      }
+    }
+    if (level >= 10) {
+      const gm = mat(0xffd36a, { rough: 1, emissive: 0xf4b43e, ei: 0.6, opacity: 0.35, unique: true });
+      const g = add(o, GEO.disc, gm, R * 1.15, 1, R * 1.15, 0, 0.9, 0, false);
+      g.material.depthWrite = false;
+      if (!o.userData.mats) o.userData.mats = [];
+      o.userData.mats.push(gm);
+    }
+    if (adornList.length) o.userData.adorn = adornList;
   }
 
   /* ---------- Jungle vegetation (shared geometries for instancing) ---------- */
@@ -1222,5 +1587,5 @@ const MODELS = (() => {
   function bigLeaf(s, m) { const g = new T.Group(); const l = add(g, GEO.leaf, m || leafDry, s, 1, s * 0.9, 0, 1.5, 0); l.receiveShadow = true; return g; }
   function stick(len) { const g = new T.Group(); const c = add(g, GEO.cyl, twig, 2.2, len, 2.2, 0, 2.2, 0); c.rotation.z = Math.PI / 2; return g; }
 
-  return { SKINS, JG, adorn, GEO, mat, attachNightRim, NIGHT_UNIFORMS, ant, enemy, nest, building, projectile, decorRock, mushroom, acorn, bigLeaf, stick, NEST_R, NEST_HT, TEX, matsShared: { holeM, dirtDark, stone, stoneDark, twig, twigDark, gold, red, resinM, dirt, leafM, leafM2, leafDry, acidGlow, amberGlow } };
+  return { SKINS, JG, adorn, GEO, mat, attachNightRim, attachWindSway, NIGHT_UNIFORMS, ant, enemy, nest, building, projectile, decorRock, mushroom, acorn, bigLeaf, stick, NEST_R, NEST_HT, TEX, matsShared: { holeM, dirtDark, stone, stoneDark, twig, twigDark, gold, red, resinM, dirt, leafM, leafM2, leafDry, acidGlow, amberGlow, copperM, ironM, obsidianM, crystalM, emeraldGlow } };
 })();

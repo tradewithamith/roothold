@@ -1,0 +1,17 @@
+{
+  "name": "ROOTHOLD — The Burrow Empire",
+  "short_name": "ROOTHOLD",
+  "description": "Build your ant kingdom. Buy defenses, walls and traps from the shop, grow the nest to Level 100 and hold off raiders that attack from every side.",
+  "start_url": ".",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0e0a06",
+  "theme_color": "#0e0a06",
+  "icons": [
+    {
+      "src": "assets/queen.webp",
+      "sizes": "256x256",
+      "type": "image/webp"
+    }
+  ]
+}

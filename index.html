@@ -2,18 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e0a06">
+<meta name="screen-orientation" content="landscape">
 <title>ROOTHOLD — The Burrow Empire</title>
 <meta name="description" content="Build your ant kingdom. Buy defenses, walls and traps from the shop, grow the nest to Level 100 and hold off raiders that attack from every side.">
 <meta property="og:title" content="ROOTHOLD — The Burrow Empire">
 <meta property="og:description" content="Build your ant kingdom. Buy defenses, walls and traps from the shop, grow the nest to Level 100 and hold off raiders that attack from every side.">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2213%22 fill=%22%23f4b43e%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
-<script>(function(){function f(){var s=Math.min(innerWidth/1280,innerHeight/720);var d=document.documentElement.style;d.setProperty('--s',s);d.setProperty('--lw',innerWidth/s);d.setProperty('--lh',innerHeight/s);}f();addEventListener('resize',f);})();</script>
+<script>(function(){function f(){var vp=document.getElementById('viewport');var vw=(vp&&vp.clientWidth)||window.innerWidth||1280;var vh=(vp&&vp.clientHeight)||window.innerHeight||720;var s=Math.min(vw/1280,vh/720)||1;var d=document.documentElement.style;d.setProperty('--s',s);d.setProperty('--lw',vw/s);d.setProperty('--lh',vh/s);}f();addEventListener('resize',f);addEventListener('orientationchange',function(){f();setTimeout(f,150);});if(window.visualViewport)window.visualViewport.addEventListener('resize',f);})();</script>
 <link rel="stylesheet" href="style.css">
 <link rel="preload" as="image" href="assets/home/loading.webp">
 <link rel="preload" as="image" href="assets/home/bg.webp">
@@ -170,10 +176,31 @@
       </div>
     </div>
 
-    <!-- queen advisor -->
-    <div id="advisor" class="ui hidden" role="status" aria-live="polite">
-      <div class="adv-portrait"><img src="assets/queen.webp" alt="Queen Myrra"></div>
-      <div class="adv-bubble"><div class="adv-name">Queen Myrra</div><div id="adv-text" class="adv-text"></div><div class="adv-foot"><div class="adv-hint">Tap to dismiss</div><button id="adv-skip" type="button" class="adv-skip hidden">Skip Tutorial</button></div></div>
+    <!-- character advisor & dialogue -->
+    <div id="advisor" class="ui hidden speaker-queen" role="status" aria-live="polite">
+      <div class="adv-portrait">
+        <img id="adv-portrait-img" src="assets/queen.webp" alt="Advisor">
+      </div>
+      <div class="adv-bubble">
+        <div class="adv-top">
+          <div id="adv-name" class="adv-name">Queen Myrra</div>
+          <span id="adv-step" class="adv-step hidden">1 / 8</span>
+        </div>
+        <div id="adv-text" class="adv-text"></div>
+        <div class="adv-foot">
+          <div id="adv-hint" class="adv-hint">Tap to dismiss</div>
+          <div class="adv-actions">
+            <button id="adv-skip" type="button" class="adv-skip hidden">Skip</button>
+            <button id="adv-next" type="button" class="adv-next hidden">Next →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- interactive tutorial spotlight -->
+    <div id="tut-layer" class="ui hidden" aria-hidden="true">
+      <div id="tut-spot" class="tut-spot"></div>
+      <div id="tut-arrow" class="tut-arrow"><span></span></div>
     </div>
 
     <div id="toast" class="ui"></div>
@@ -229,7 +256,7 @@
 
     <!-- loading screen: the kingdom -->
     <div id="loading" class="screen">
-      <div class="ld-img"></div>
+      <img class="ld-img" src="assets/home/loading.webp" alt="" decoding="sync">
       <div class="ld-shade"></div>
       <div class="ld-box">
         <div class="ld-title">ROOTHOLD</div>
@@ -251,7 +278,8 @@
           </div>
         </div>
         <label class="set-row"><span>Damage numbers</span><input id="set-numbers" type="checkbox"></label>
-        <label class="set-row"><span>Queen tips</span><input id="set-tips" type="checkbox"></label>
+        <label class="set-row"><span>Advisor tips</span><input id="set-tips" type="checkbox"></label>
+        <div class="set-row"><span>Tutorial</span><button id="btn-replay-tut" type="button" class="btn-ghost small">Replay Tutorial</button></div>
         <button id="set-done" class="btn-big">Done</button>
         <button id="set-mainmenu" class="btn-ghost wide hidden">Main Menu</button>
       </div>
