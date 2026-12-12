@@ -25,7 +25,7 @@
 <link rel="preload" as="image" href="assets/home/bg.webp">
 <script async src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
-<body data-build="crazygames">
+<body data-build="crazygames" data-ads="false">
 <div id="viewport">
   <div id="stage">
     <canvas id="game3d" aria-label="Roothold 3D game field"></canvas>
@@ -79,7 +79,10 @@
         <span class="dot"></span>
       </button>
       <button id="btn-speed" class="icon-btn" title="Game speed (T)">1×</button>
-      <button id="btn-settings" class="icon-btn" title="Pause &amp; Settings (P)" aria-label="Pause and Settings">
+      <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause">
+        <svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+      </button>
+      <button id="btn-settings" class="icon-btn" title="Settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7.6 7.6 0 0 1-2 1.2L14.8 21h-4l-.3-2.4a7.6 7.6 0 0 1-2-1.2l-1.9.7-2-3.4 1.6-1.2a7.5 7.5 0 0 1 0-2.4L4.6 9.9l2-3.4 1.9.7a7.6 7.6 0 0 1 2-1.2L10.8 3h4l.3 2.4a7.6 7.6 0 0 1 2 1.2l1.9-.7 2 3.4-1.6 1.2a7.5 7.5 0 0 1 0 2.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
       </button>
     </div>
@@ -295,7 +298,7 @@
           <div><kbd>B</kbd> Shop · <kbd>C</kbd> Colony · <kbd>N</kbd> Nest · <kbd>Space</kbd> Start battle</div>
           <div><kbd>K</kbd> Skins · <kbd>J</kbd> Quests · <kbd>L</kbd> Story · <kbd>T</kbd> Speed</div>
           <div><kbd>1</kbd> Rally · <kbd>2</kbd> Slam · <kbd>3</kbd> Queen Decree · <kbd>Q</kbd> Swarm Burst</div>
-          <div><kbd>U</kbd> Upgrade · <kbd>M</kbd> Move · <kbd>X</kbd> Sell · <kbd>P</kbd> Pause · <kbd>Right-Click</kbd> Cancel</div>
+          <div><kbd>U</kbd> Upgrade · <kbd>M</kbd> Move · <kbd>X</kbd> Sell · <kbd>P</kbd> / <kbd>Esc</kbd> Pause · <kbd>Right-Click</kbd> Cancel</div>
         </div>
         <button id="controls-done" class="btn-big">Got it</button>
       </div>

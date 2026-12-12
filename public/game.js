@@ -1118,7 +1118,7 @@ const Platform = {
     return this._initPromise;
   },
   async refreshAdblock() {
-    if (!this.sdk || !this.sdk.ad || typeof this.sdk.ad.hasAdblock !== 'function') {
+    if (!CRAZY_ADS_ENABLED || !this.sdk || !this.sdk.ad || typeof this.sdk.ad.hasAdblock !== 'function') {
       this.adblock = false;
       return false;
     }
@@ -1131,7 +1131,7 @@ const Platform = {
     return this.adblock;
   },
   canShowAds() {
-    return !!(this.sdk && this.environment !== 'disabled' && !this.adsDisabled && !this.adblock && this.sdk.ad);
+    return !!(CRAZY_ADS_ENABLED && this.sdk && this.environment !== 'disabled' && !this.adsDisabled && !this.adblock && this.sdk.ad);
   },
   markAdsDisabled() {
     if (this.adsDisabled) return;
@@ -1187,6 +1187,7 @@ const Platform = {
   happytime() { this.call((s) => s.game && s.game.happytime && s.game.happytime()); },
 };
 const IS_CRAZY = document.body.dataset.build === 'crazygames';
+const CRAZY_ADS_ENABLED = document.body.dataset.ads === 'true';
 
 const CrazyAds = {
   MIDGAME_COOLDOWN_MS: 180000,
@@ -5946,7 +5947,8 @@ const UI = {
     document.addEventListener('keydown', unlock, { passive: true });
     $('shop').addEventListener('pointerdown', (e) => { if (e.target.id === 'shop' && !CrazyAds._pending) this.closeShop(); });
     $('btn-speed').onclick = () => toggleSpeed();
-    $('btn-settings').onclick = () => { Audio.init(); this.openPause(); };
+    if ($('btn-pause')) $('btn-pause').onclick = () => { Audio.init(); Audio.sfx('click'); this.openPause(); };
+    $('btn-settings').onclick = () => { Audio.init(); if (Game.mode !== 'menu') { Game.paused = true; this.openSettings('game'); } else this.openSettings('menu'); };
     $('nest-box').onclick = () => selectNest();
     $('btn-nest').onclick = () => { if (Game.mode !== 'build') return; if (Game.selected === Game.nest) upgradeNest(); else selectNest(); };
     $('btn-battle').onclick = () => { Audio.init(); startBattle(); };
@@ -6030,7 +6032,7 @@ const UI = {
       Advisor.replayTutorial();
     };
     $('set-quality').querySelectorAll('button').forEach((b) => { b.onclick = () => { Settings.quality = b.dataset.q; saveSettings(); applyQualitySetting(); this.syncSettings(); }; });
-    $('set-done').onclick = () => { $('settings').classList.add('hidden'); if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden'); Platform.syncGameplay(); Tutorial.reposition(); };
+    $('set-done').onclick = () => { $('settings').classList.add('hidden'); if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden'); else if (this.settingsFrom === 'game') { Game.paused = Platform.adBusy; Audio.resume(); } Platform.syncGameplay(); Tutorial.reposition(); };
     $('set-mainmenu').onclick = () => { $('settings').classList.add('hidden'); toMainMenu(); };
     $('controls-done').onclick = () => { $('controls').classList.add('hidden'); if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden'); Platform.syncGameplay(); Tutorial.reposition(); };
     // pause
@@ -6665,6 +6667,7 @@ window.addEventListener('keydown', (ev) => {
     if (!$('pause').classList.contains('hidden')) { UI.closePause(); return; }
     if (Game.placing) { cancelPlacing(); return; }
     if (Game.selected) { UI.closePanel(); return; }
+    if (!UI.anyModal() && Game.mode !== 'menu') { UI.openPause(); return; }
     return;
   }
   if (code === 'KeyP' || k === 'p') {
