@@ -19,7 +19,17 @@
       return false;
     }
   })();
-  const BAKE_SCALE = IS_MOBILE ? 0.28 : 0.75; // Compact GPU texture footprint on mobile, full crispness on desktop
+  const IS_IOS = (() => {
+    try {
+      const ua = (global.navigator && global.navigator.userAgent) || '';
+      const plat = (global.navigator && global.navigator.platform) || '';
+      const tp = (global.navigator && global.navigator.maxTouchPoints) || 0;
+      return /iPhone|iPad|iPod/i.test(ua) || (plat === 'MacIntel' && tp > 1);
+    } catch (e) {
+      return false;
+    }
+  })();
+  const BAKE_SCALE = IS_IOS ? 0.22 : IS_MOBILE ? 0.28 : 0.75; // Compact GPU texture footprint on mobile/iOS WKWebView, full crispness on desktop
 
   function sharedDefsXml(includeBlurShadow) {
     const blur = includeBlurShadow
@@ -397,7 +407,11 @@
 
       const useBlurShadow = !IS_MOBILE;
       const defsHead = sharedDefsXml(useBlurShadow);
-      const specs = getSheetSpecs().filter((sp) => !IS_MOBILE || sp.layer === 'front');
+      const specs = getSheetSpecs().filter((sp) => {
+        if (!IS_MOBILE) return true;
+        if (sp.layer !== 'front') return false;
+        return !IS_IOS || sp.dx === 0 || sp.dy === 0;
+      });
       const bakeTasks = [];
       this._layers = [];
 
@@ -434,8 +448,8 @@
       crestWrap.className = 'lw-crest-wrap';
       const crestCanvas = document.createElement('canvas');
       crestCanvas.className = 'lw-crest-svg';
-      const crestW = IS_MOBILE ? 448 : 640;
-      const crestH = IS_MOBILE ? 252 : 360;
+      const crestW = IS_IOS ? 320 : IS_MOBILE ? 448 : 640;
+      const crestH = IS_IOS ? 180 : IS_MOBILE ? 252 : 360;
       bakeTasks.push(() => bakeSvgToCanvas(buildCrestSvgString(useBlurShadow), crestCanvas, crestW, crestH));
       crestWrap.appendChild(crestCanvas);
 

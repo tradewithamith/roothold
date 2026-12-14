@@ -288,6 +288,15 @@ const IS_MOBILE = (() => {
     return false;
   }
 })();
+const IS_IOS = (() => {
+  try {
+    const ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  } catch (e) {
+    return false;
+  }
+})();
+const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
   CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
     let rad = typeof r === 'number' ? r : (Array.isArray(r) && r.length ? r[0] : 0);
@@ -1462,7 +1471,7 @@ const octx = overlay.getContext('2d');
 const stage = $('stage');
 let DPR = 1, SCALE = 1;
 
-const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: !IS_MOBILE, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
+const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: !IS_MOBILE, stencil: false, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
 let webglLost = false;
 canvas3d.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
@@ -1480,7 +1489,7 @@ canvas3d.addEventListener('webglcontextrestored', () => {
   resize();
   if (typeof render === 'function') render();
 }, false);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !(IS_IOS && IS_CRAZY);
 renderer.shadowMap.type = IS_MOBILE ? T3.PCFShadowMap : T3.PCFSoftShadowMap;
 renderer.toneMapping = T3.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -1499,14 +1508,14 @@ const hemiLight = new T3.HemisphereLight(0xfff0d2, 0x3a2814, 1.05);
 scene.add(hemiLight);
 const sun = new T3.DirectionalLight(0xffe0b0, 2.5);
 sun.position.set(-700, 1200, -540);
-sun.castShadow = true;
+sun.castShadow = !(IS_IOS && IS_CRAZY);
 sun.shadow.mapSize.set(IS_MOBILE ? 768 : 2048, IS_MOBILE ? 768 : 2048);
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 1.4;
 scene.add(sun); scene.add(sun.target);
 const fill = new T3.DirectionalLight(0x9fb8ff, 0.35); fill.position.set(700, 500, 900); scene.add(fill);
 const nestGlow = new T3.PointLight(0xffcb66, 0, 840, 1.15); nestGlow.position.set(0, 150, 25); scene.add(nestGlow);
 const arenaNightLight = new T3.PointLight(0x88b4ff, 0, 740, 1.3); arenaNightLight.position.set(0, 280, 20); scene.add(arenaNightLight);
-const nightLightPool = Array.from({ length: IS_MOBILE ? 4 : 8 }, () => {
+const nightLightPool = Array.from({ length: (IS_IOS && IS_CRAZY) ? 2 : IS_MOBILE ? 4 : 8 }, () => {
   const l = new T3.PointLight(0xffd26e, 0, 340, 1.15);
   l.position.set(0, 65, 0);
   scene.add(l);
@@ -1537,7 +1546,7 @@ function resize() {
   const rawDpr = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
   if (IS_MOBILE) {
     const px = Math.max(1, VIEW_W * VIEW_H);
-    const mobilePxBudget = IS_CRAZY ? 650000 : 850000;
+    const mobilePxBudget = (IS_IOS && IS_CRAZY) ? 450000 : IS_CRAZY ? 650000 : 850000;
     DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(mobilePxBudget / px)));
   } else {
     DPR = rawDpr;
@@ -1673,7 +1682,7 @@ const Jungle = {
     };
     const newProp = (x, y) => { const pr = { x, y, need: ringOf(x, y), parts: [], state: 0, t0: 0, ax: rand(0, Math.PI * 2) }; this.props.push(pr); return pr; };
     const area = (EXT * 2) ** 2;
-    const jMul = IS_MOBILE ? 0.28 : 1;
+    const jMul = (IS_IOS && IS_CRAZY) ? 0.18 : IS_MOBILE ? 0.28 : 1;
     const rx = () => rand(C - EXT * CS, C + EXT * CS);
     const outside = (x, y) => ringOf(x, y) > 8;
     // grass clumps
@@ -1728,7 +1737,7 @@ const Jungle = {
       const im = new T3.InstancedMesh(defs[k].geo, defs[k].mat, list.length);
       list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.color !== undefined) im.setColorAt(i, col.setHex(it.color)); });
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.castShadow = IS_MOBILE ? false : defs[k].shadow; im.receiveShadow = true; im.frustumCulled = false;
+      im.castShadow = IS_MOBILE ? false : defs[k].shadow; im.receiveShadow = !(IS_IOS && IS_CRAZY); im.frustumCulled = false;
       this.group.add(im); this.mesh[k] = im;
     }
     // jungle floor: dark moss everywhere outside the cleared territory
@@ -1849,7 +1858,7 @@ function makeParticles(max, material) {
 }
 const PART = makeParticles(IS_MOBILE ? 350 : 1000, new T3.MeshStandardMaterial({ roughness: 0.8 }));
 const GLOW = makeParticles(IS_MOBILE ? 250 : 600, new T3.MeshBasicMaterial({ transparent: true, blending: T3.AdditiveBlending, depthWrite: false }));
-PART.mesh.castShadow = true;
+PART.mesh.castShadow = !(IS_IOS && IS_CRAZY);
 const _m4 = new T3.Matrix4(), _q = new T3.Quaternion(), _e = new T3.Euler(), _s = new T3.Vector3(), _p = new T3.Vector3();
 const COLOR_CACHE = Object.create(null);
 function cachedColor(c) {
@@ -4290,16 +4299,64 @@ function drawOverlay() {
 const THUMBS = {}, SKIN_THUMBS = {};
 const THUMB_H8 = { stinger: 90, resin: 55, barracks: 50, farm: 50, lighttower: 62, lantern: 80, lens: 70, mortar: 40, thorn: 16, sap: 10, spore: 18, snap: 22, ember: 12, web: 40, rockfall: 30, amberspike: 18, fungus: 50, granary: 70, dew: 70, nectar: 60, brood: 50, amber: 60, jelly: 60 };
 const THUMB_SMALL = { lighttower: 1, thorn: 1, sap: 1, spore: 1, snap: 1, ember: 1, web: 1, rockfall: 1, amberspike: 1 };
+const _THUMB_SRGB = (() => { const t = new Uint8Array(256); for (let i = 0; i < 256; i++) t[i] = Math.round(Math.pow(i / 255, 1 / 2.2) * 255); return t; })();
 function setupThumbRig(size = IS_MOBILE ? 96 : 160) {
-  const r = new T3.WebGLRenderer({ antialias: !IS_MOBILE, alpha: true, preserveDrawingBuffer: true });
-  if (r.domElement) r.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false);
-  r.setSize(size, size); r.setPixelRatio(1);
-  r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.outputColorSpace = T3.SRGBColorSpace;
   const sc = new T3.Scene();
   sc.add(new T3.HemisphereLight(0xfff0d2, 0x3a2814, 1.35));
   const dl = new T3.DirectionalLight(0xffe0b0, 2.45); dl.position.set(-200, 300, 200); sc.add(dl);
   const rim = new T3.DirectionalLight(0x9fc4ff, 0.7); rim.position.set(180, 120, -180); sc.add(rim);
   const cam = new T3.PerspectiveCamera(30, 1, 1, 3000);
+  if (IS_MOBILE) {
+    const rt = new T3.WebGLRenderTarget(size, size, { format: T3.RGBAFormat, type: T3.UnsignedByteType, depthBuffer: true, stencilBuffer: false });
+    const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
+    const ctx = cv.getContext('2d');
+    const imgData = ctx.createImageData(size, size);
+    const pxBuf = new Uint8Array(size * size * 4);
+    const _prevCC = new T3.Color();
+    const shoot = (obj, key, radius, hgt, bag = THUMBS) => {
+      sc.add(obj);
+      const d = radius * 3.6;
+      cam.position.set(d * 0.55, hgt * 0.5 + d * 0.62, d * 0.75); cam.lookAt(0, hgt * 0.42, 0);
+      const prevRT = renderer.getRenderTarget();
+      const prevCA = renderer.getClearAlpha();
+      const prevCC = renderer.getClearColor(_prevCC);
+      const prevExp = renderer.toneMappingExposure;
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, true, false);
+      renderer.toneMappingExposure = 1.15;
+      renderer.render(sc, cam);
+      renderer.readRenderTargetPixels(rt, 0, 0, size, size, pxBuf);
+      renderer.setRenderTarget(prevRT);
+      renderer.setClearColor(prevCC, prevCA);
+      renderer.toneMappingExposure = prevExp;
+      const dst = imgData.data;
+      const row = size * 4;
+      for (let y = 0; y < size; y++) {
+        const sOff = (size - 1 - y) * row;
+        const dOff = y * row;
+        for (let x = 0; x < row; x += 4) {
+          const a = pxBuf[sOff + x + 3];
+          dst[dOff + x + 3] = a;
+          if (a) {
+            dst[dOff + x] = _THUMB_SRGB[pxBuf[sOff + x]];
+            dst[dOff + x + 1] = _THUMB_SRGB[pxBuf[sOff + x + 1]];
+            dst[dOff + x + 2] = _THUMB_SRGB[pxBuf[sOff + x + 2]];
+          } else {
+            dst[dOff + x] = dst[dOff + x + 1] = dst[dOff + x + 2] = 0;
+          }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      bag[key] = cv.toDataURL('image/png');
+      sc.remove(obj);
+    };
+    return { rt, cv, sc, cam, shoot };
+  }
+  const r = new T3.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  if (r.domElement) r.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false);
+  r.setSize(size, size); r.setPixelRatio(1);
+  r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.outputColorSpace = T3.SRGBColorSpace;
   const shoot = (obj, key, radius, hgt, bag = THUMBS) => {
     sc.add(obj);
     const d = radius * 3.6;
@@ -4311,8 +4368,14 @@ function setupThumbRig(size = IS_MOBILE ? 96 : 160) {
   return { r, sc, cam, shoot };
 }
 function disposeRig(rig) {
-  if (!rig || !rig.r) return;
+  if (!rig) return;
   try {
+    if (rig.rt) {
+      rig.rt.dispose();
+      if (rig.cv) { rig.cv.width = 1; rig.cv.height = 1; }
+      return;
+    }
+    if (!rig.r) return;
     rig.r.dispose();
     if (rig.r.forceContextLoss) rig.r.forceContextLoss();
     if (rig.r.domElement) { rig.r.domElement.width = 1; rig.r.domElement.height = 1; }
@@ -5850,7 +5913,7 @@ const Home = {
       const tw = 640, th = 360;
       if (cv && (cv.width !== tw || cv.height !== th)) { cv.width = tw; cv.height = th; }
       m.querySelectorAll('.h-ch img').forEach((im) => {
-        if (!im.getAttribute('src') && im.dataset.hsrc) im.src = im.dataset.hsrc;
+        if (im.dataset.hsrc && (!im.getAttribute('src') || im.getAttribute('src') === BLANK_IMG)) im.src = im.dataset.hsrc;
       });
     }
     m.classList.remove('play', 'skip'); void m.offsetWidth;
@@ -5869,7 +5932,7 @@ const Home = {
         m.classList.add('menu-freed');
         m.querySelectorAll('.h-ch img').forEach((im) => {
           const s = im.getAttribute('src');
-          if (s) { im.dataset.hsrc = s; im.removeAttribute('src'); }
+          if (s && s !== BLANK_IMG) { im.dataset.hsrc = s; im.src = BLANK_IMG; }
         });
       }
     }
@@ -5940,7 +6003,7 @@ const Loading = {
     const el = $('loading'); this.p = 0; this.set(0, TIPS[(Math.random() * TIPS.length) | 0]);
     el.classList.remove('hidden', 'out');
     const img = el.querySelector('.ld-img');
-    if (img && !img.getAttribute('src')) img.src = 'assets/home/loading.webp';
+    if (img && (!img.getAttribute('src') || img.getAttribute('src') === BLANK_IMG)) img.src = 'assets/home/loading.webp';
     img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';
     this.shown = true;
   },
@@ -5951,7 +6014,7 @@ const Loading = {
         el.classList.add('hidden');
         if (IS_MOBILE) {
           const img = el.querySelector('.ld-img');
-          if (img) img.removeAttribute('src');
+          if (img) img.src = BLANK_IMG;
         }
       }
     }, 720);
@@ -6117,7 +6180,7 @@ const Daily = {
 /* ------------------------------------------------------------------ */
 /* 15. UI                                                               */
 /* ------------------------------------------------------------------ */
-const Quality = { level: IS_MOBILE ? 1 : 2, slow: 0 };
+const Quality = { level: (IS_IOS && IS_CRAZY) ? 0 : (IS_MOBILE ? 1 : 2), slow: 0 };
 const coinSpan = '<span class="coin-ico"></span>';
 const UI = {
   shopTab: 'defense', panelFor: null, toastT: null, bannerT: null, confirmCb: null, settingsFrom: 'menu',
@@ -6650,7 +6713,7 @@ function cancelPlacing() { if (!Game.placing) return; Game.placing = null; clear
 function toggleSpeed() { Game.speed = Game.speed === 1 ? 2 : Game.speed === 2 ? 3 : 1; $('btn-speed').textContent = `${Game.speed}×`; Audio.sfx('click'); }
 function applyQualitySetting() {
   const q = Settings.quality;
-  Quality.level = q === 'low' ? 0 : (q === 'high' ? 2 : (IS_MOBILE ? 1 : 2)); Quality.slow = 0;
+  Quality.level = q === 'low' ? 0 : (q === 'high' ? 2 : ((IS_IOS && IS_CRAZY) ? 0 : (IS_MOBILE ? 1 : 2))); Quality.slow = 0;
   sun.castShadow = Quality.level > 0;
   renderer.shadowMap.enabled = Quality.level > 0;
   PART.mesh.castShadow = Quality.level === 2;
