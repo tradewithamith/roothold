@@ -1500,7 +1500,7 @@ scene.add(hemiLight);
 const sun = new T3.DirectionalLight(0xffe0b0, 2.5);
 sun.position.set(-700, 1200, -540);
 sun.castShadow = true;
-sun.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
+sun.shadow.mapSize.set(IS_MOBILE ? 768 : 2048, IS_MOBILE ? 768 : 2048);
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 1.4;
 scene.add(sun); scene.add(sun.target);
 const fill = new T3.DirectionalLight(0x9fb8ff, 0.35); fill.position.set(700, 500, 900); scene.add(fill);
@@ -1537,7 +1537,8 @@ function resize() {
   const rawDpr = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
   if (IS_MOBILE) {
     const px = Math.max(1, VIEW_W * VIEW_H);
-    DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(850000 / px)));
+    const mobilePxBudget = IS_CRAZY ? 650000 : 850000;
+    DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(mobilePxBudget / px)));
   } else {
     DPR = rawDpr;
   }
@@ -5844,6 +5845,7 @@ const Home = {
   show() {
     const m = $('menu');
     if (IS_MOBILE) {
+      m.classList.remove('menu-freed');
       const cv = $('home-sparks');
       if (cv && (cv.width !== 1280 || cv.height !== 720)) { cv.width = 1280; cv.height = 720; }
       m.querySelectorAll('.h-ch img').forEach((im) => {
@@ -5862,10 +5864,13 @@ const Home = {
       const cv = $('home-sparks');
       if (cv) { cv.width = 1; cv.height = 1; }
       const m = $('menu');
-      if (m) m.querySelectorAll('.h-ch img').forEach((im) => {
-        const s = im.getAttribute('src');
-        if (s) { im.dataset.hsrc = s; im.removeAttribute('src'); }
-      });
+      if (m) {
+        m.classList.add('menu-freed');
+        m.querySelectorAll('.h-ch img').forEach((im) => {
+          const s = im.getAttribute('src');
+          if (s) { im.dataset.hsrc = s; im.removeAttribute('src'); }
+        });
+      }
     }
   },
   makeSprite(rgb) {
@@ -6644,7 +6649,7 @@ function applyQualitySetting() {
   sun.castShadow = Quality.level > 0;
   renderer.shadowMap.enabled = Quality.level > 0;
   PART.mesh.castShadow = Quality.level === 2;
-  const ms = IS_MOBILE ? (Quality.level === 2 ? 1024 : 768) : (Quality.level === 2 ? 2048 : 1024);
+  const ms = IS_MOBILE ? (Quality.level === 2 ? 768 : 512) : (Quality.level === 2 ? 2048 : 1024);
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (typeof Weather !== 'undefined') Weather.syncDensity();
   resize();
@@ -7043,7 +7048,7 @@ function adaptQuality(fps) {
   Quality.slow = fps < 38 ? Quality.slow + 1 : Math.max(0, Quality.slow - 1);
   if (Quality.slow >= 6 && Quality.level > 0) {
     Quality.slow = 0; Quality.level--;
-    if (Quality.level === 1) { sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    if (Quality.level === 1) { const ms1 = IS_MOBILE ? 512 : 1024; sun.shadow.mapSize.set(ms1, ms1); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     if (Quality.level === 0) { sun.castShadow = false; renderer.shadowMap.enabled = false; PART.mesh.castShadow = false; }
     if (typeof Weather !== 'undefined') Weather.syncDensity();
     resize();

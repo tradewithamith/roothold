@@ -19,7 +19,7 @@
       return false;
     }
   })();
-  const BAKE_SCALE = IS_MOBILE ? 0.45 : 0.75; // Compact GPU texture footprint on mobile, full crispness on desktop
+  const BAKE_SCALE = IS_MOBILE ? 0.28 : 0.75; // Compact GPU texture footprint on mobile, full crispness on desktop
 
   function sharedDefsXml(includeBlurShadow) {
     const blur = includeBlurShadow
@@ -397,7 +397,7 @@
 
       const useBlurShadow = !IS_MOBILE;
       const defsHead = sharedDefsXml(useBlurShadow);
-      const specs = getSheetSpecs();
+      const specs = getSheetSpecs().filter((sp) => !IS_MOBILE || sp.layer === 'front');
       const bakeTasks = [];
       this._layers = [];
 
