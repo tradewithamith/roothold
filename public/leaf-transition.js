@@ -716,16 +716,18 @@
       .replace(/#0D3311/g, '#071B20');
   }
 
-  // Pre-bake procedural foliage textures during startup idle time so first transition starts in 0ms
-  const scheduleWarm = () => {
-    setTimeout(() => {
-      LeafTransitionController.warmUp();
-    }, IS_MOBILE ? 1200 : 40);
-  };
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', scheduleWarm, { once: true });
-  } else {
-    scheduleWarm();
+  // Pre-bake procedural foliage textures during startup idle time on desktop; on mobile warm up lazily in gameplay
+  if (!IS_MOBILE) {
+    const scheduleWarm = () => {
+      setTimeout(() => {
+        LeafTransitionController.warmUp();
+      }, 40);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', scheduleWarm, { once: true });
+    } else {
+      scheduleWarm();
+    }
   }
 
   global.LeafTransitionController = LeafTransitionController;

@@ -439,6 +439,7 @@ body[data-build="crazygames"] #debug { display: none; }
 .keys b { color: var(--text); }
 #controls .modal { width: min(520px, 100%); }
 #goodbye { background: #0b0805; }
+#rotate { z-index: 120; background: radial-gradient(ellipse at 50% 45%, #2b1a0b 0%, #120b05 70%, #090603 100%); }
 
 #toast { top: calc(112px + var(--safe-top)); }
 .item.locked img { filter: grayscale(.55) brightness(.72) drop-shadow(0 4px 4px rgba(0,0,0,.6)); }
@@ -1156,6 +1157,20 @@ body.grabbing, body.grabbing #game3d {
     transform: none;
   }
   .adv-skip, .adv-next { padding: 7px 14px; font-size: 12.5px; }
+  /* Avoid expensive per-frame SVG/image filter shadow passes on mobile home screen */
+  .h-ch img, #menu.home h1, .home.play .ch-queen img { filter: none; }
+  .home.play .ch-queen, .home.play .ch-mantis, .home.play .ch-leader,
+  .home.play .ch-beetle, .home.play .ch-spider, .home.play .ch-soldiers,
+  .home.play .home-title, .home.play .h-bg, .home.play .h-veil {
+    animation: none;
+    transform: none;
+    filter: none;
+  }
+  .home.play .ch-queen, .home.play .ch-mantis, .home.play .ch-leader,
+  .home.play .ch-beetle, .home.play .ch-spider, .home.play .ch-soldiers,
+  .home.play .home-title, .home.play .h-bg { opacity: 1; }
+  .home.play .h-veil { opacity: 0; }
+  .home.play .ch-queen img { animation: none; }
   /* Avoid live WebGL framebuffer copy/blur passes on mobile GPUs while keeping dark frosted colors */
   .res, .heart-box, .wave-box, .power-box, .weather-pill,
   .shop-btn, .battle-btn, .collect-btn, .btn-ghost, .icon-btn,

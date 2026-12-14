@@ -1500,13 +1500,13 @@ scene.add(hemiLight);
 const sun = new T3.DirectionalLight(0xffe0b0, 2.5);
 sun.position.set(-700, 1200, -540);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 1.4;
 scene.add(sun); scene.add(sun.target);
 const fill = new T3.DirectionalLight(0x9fb8ff, 0.35); fill.position.set(700, 500, 900); scene.add(fill);
 const nestGlow = new T3.PointLight(0xffcb66, 0, 840, 1.15); nestGlow.position.set(0, 150, 25); scene.add(nestGlow);
 const arenaNightLight = new T3.PointLight(0x88b4ff, 0, 740, 1.3); arenaNightLight.position.set(0, 280, 20); scene.add(arenaNightLight);
-const nightLightPool = Array.from({ length: 8 }, () => {
+const nightLightPool = Array.from({ length: IS_MOBILE ? 4 : 8 }, () => {
   const l = new T3.PointLight(0xffd26e, 0, 340, 1.15);
   l.position.set(0, 65, 0);
   scene.add(l);
@@ -1534,8 +1534,14 @@ function resize() {
   stage.style.transform = `translate(${-VIEW_W * SCALE / 2}px, ${-VIEW_H * SCALE / 2}px) scale(${SCALE})`;
   const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H);
   const maxDpr = IS_MOBILE ? (Quality.level === 2 ? 1.35 : Quality.level === 1 ? 1.15 : 0.95) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
-  DPR = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
-  const overlayDpr = IS_MOBILE ? Math.min(DPR, 1.15) : DPR;
+  const rawDpr = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
+  if (IS_MOBILE) {
+    const px = Math.max(1, VIEW_W * VIEW_H);
+    DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(1100000 / px)));
+  } else {
+    DPR = rawDpr;
+  }
+  const overlayDpr = IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
   renderer.setPixelRatio(DPR);
   renderer.setSize(VIEW_W, VIEW_H, false);
   overlay.width = Math.round(VIEW_W * overlayDpr); overlay.height = Math.round(VIEW_H * overlayDpr);
@@ -4207,7 +4213,7 @@ function coinGlyph(x, y, r) {
   octx.beginPath(); octx.arc(x, y - r * 0.4, r * 0.2, 0, Math.PI * 2); octx.fill();
 }
 function drawOverlay() {
-  const oDpr = IS_MOBILE ? Math.min(DPR, 1.15) : DPR;
+  const oDpr = IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
   octx.setTransform(oDpr, 0, 0, oDpr, 0, 0);
   octx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (Game.mode === 'menu') return;
@@ -4281,7 +4287,7 @@ function drawOverlay() {
 const THUMBS = {}, SKIN_THUMBS = {};
 const THUMB_H8 = { stinger: 90, resin: 55, barracks: 50, farm: 50, lighttower: 62, lantern: 80, lens: 70, mortar: 40, thorn: 16, sap: 10, spore: 18, snap: 22, ember: 12, web: 40, rockfall: 30, amberspike: 18, fungus: 50, granary: 70, dew: 70, nectar: 60, brood: 50, amber: 60, jelly: 60 };
 const THUMB_SMALL = { lighttower: 1, thorn: 1, sap: 1, spore: 1, snap: 1, ember: 1, web: 1, rockfall: 1, amberspike: 1 };
-function setupThumbRig(size = IS_MOBILE ? 128 : 160) {
+function setupThumbRig(size = IS_MOBILE ? 96 : 160) {
   const r = new T3.WebGLRenderer({ antialias: !IS_MOBILE, alpha: true, preserveDrawingBuffer: true });
   r.setSize(size, size); r.setPixelRatio(1);
   r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.outputColorSpace = T3.SRGBColorSpace;
@@ -4320,8 +4326,37 @@ function prepBldThumbModel(k, lv) {
   }
   return o;
 }
+function shootWallThumb(rig, t) {
+  if (!WallRender.geos) WallRender.init();
+  const i = clamp((t | 0) - 1, 0, WALL_TIERS.length - 1), tier = i + 1;
+  const T = WALL_TIERS[i], ph = WallRender.post(tier);
+  const g = new T3.Group();
+  const pw = T.geo === 'cyl' ? 15 : T.geo === 'rock' ? 22 : 20;
+  for (let j = -1; j <= 1; j++) {
+    const p = new T3.Mesh(WallRender.geos[T.geo], WallRender.mats[i]); p.scale.set(pw, ph, pw); p.position.x = j * CS; g.add(p);
+    if (tier >= 3) { const pl = new T3.Mesh(WallRender.geos.plinth, WallRender.dark[i]); pl.scale.set(pw + 7, 4 + tier * 0.35, pw + 7); pl.position.x = j * CS; g.add(pl); }
+    if (tier >= 5) { const cp = new T3.Mesh(WallRender.geos.cap, WallRender.dark[i]); cp.scale.set(pw + 4.5, 4.5, pw + 4.5); cp.position.set(j * CS, ph - 1, 0); g.add(cp); }
+    if (T.spikes) {
+      const cr = new T3.Mesh(WallRender.geos.crest, WallRender.mats[i]); cr.scale.set(7.5, 13 + (tier - 7) * 2.0, 7.5); cr.position.set(j * CS, ph + 3, 0); g.add(cr);
+      for (const [ox, oz] of [[-7, -7], [7, -7], [7, 7], [-7, 7]]) {
+        const sp = new T3.Mesh(WallRender.geos.spike, WallRender.mats[i]); sp.scale.set(4.5, 9 + (tier - 7) * 1.2, 4.5); sp.position.set(j * CS + ox, ph + 2, oz); g.add(sp);
+      }
+    }
+  }
+  const l = new T3.Mesh(WallRender.geos.link, WallRender.dark[i]);
+  l.scale.set(CS * 2, ph * (tier >= 6 ? 0.80 : 0.72), tier >= 6 ? 15 : 12); g.add(l);
+  g.rotation.y = 0.5;
+  rig.shoot(g, `wall${tier}`, 42, ph + (T.spikes ? 14 : 0));
+  disposeObj(g);
+}
+function shootNestThumb(rig, l) {
+  const tier = clamp(l | 0, 1, 10);
+  const nm = MODELS.nest(tier);
+  rig.shoot(nm, `nest${tier}`, MODELS.NEST_R[tier - 1] * (tier >= 8 ? 1.5 : 1.25), MODELS.NEST_HT[tier - 1] + (tier >= 5 ? 40 : 0));
+  disposeObj(nm);
+}
 async function renderThumbnails() {
-  const rig = setupThumbRig(IS_MOBILE ? 128 : 160);
+  const rig = setupThumbRig(IS_MOBILE ? 96 : 160);
   const { shoot } = rig;
   let step = 0;
   const yieldMobile = async () => {
@@ -4336,75 +4371,56 @@ async function renderThumbnails() {
     disposeObj(o);
     await yieldMobile();
   }
-  // wall tiers: three-post run matching WallRender.rebuild()
   for (let i = 0; i < WALL_TIERS.length; i++) {
-    const T = WALL_TIERS[i];
-    const g = new T3.Group(), t = i + 1, ph = WallRender.post(t);
-    const pw = T.geo === 'cyl' ? 15 : T.geo === 'rock' ? 22 : 20;
-    for (let j = -1; j <= 1; j++) {
-      const p = new T3.Mesh(WallRender.geos[T.geo], WallRender.mats[i]); p.scale.set(pw, ph, pw); p.position.x = j * CS; g.add(p);
-      if (t >= 3) { const pl = new T3.Mesh(WallRender.geos.plinth, WallRender.dark[i]); pl.scale.set(pw + 7, 4 + t * 0.35, pw + 7); pl.position.x = j * CS; g.add(pl); }
-      if (t >= 5) { const cp = new T3.Mesh(WallRender.geos.cap, WallRender.dark[i]); cp.scale.set(pw + 4.5, 4.5, pw + 4.5); cp.position.set(j * CS, ph - 1, 0); g.add(cp); }
-      if (T.spikes) {
-        const cr = new T3.Mesh(WallRender.geos.crest, WallRender.mats[i]); cr.scale.set(7.5, 13 + (t - 7) * 2.0, 7.5); cr.position.set(j * CS, ph + 3, 0); g.add(cr);
-        for (const [ox, oz] of [[-7, -7], [7, -7], [7, 7], [-7, 7]]) {
-          const sp = new T3.Mesh(WallRender.geos.spike, WallRender.mats[i]); sp.scale.set(4.5, 9 + (t - 7) * 1.2, 4.5); sp.position.set(j * CS + ox, ph + 2, oz); g.add(sp);
-        }
-      }
-    }
-    const l = new T3.Mesh(WallRender.geos.link, WallRender.dark[i]);
-    l.scale.set(CS * 2, ph * (t >= 6 ? 0.80 : 0.72), t >= 6 ? 15 : 12); g.add(l);
-    g.rotation.y = 0.5;
-    shoot(g, `wall${t}`, 42, ph + (T.spikes ? 14 : 0));
-    disposeObj(g);
+    shootWallThumb(rig, i + 1);
     await yieldMobile();
   }
   for (let l = 1; l <= 10; l++) {
-    const nm = MODELS.nest(l);
-    shoot(nm, `nest${l}`, MODELS.NEST_R[l - 1] * (l >= 8 ? 1.5 : 1.25), MODELS.NEST_HT[l - 1] + (l >= 5 ? 40 : 0));
-    disposeObj(nm);
+    shootNestThumb(rig, l);
     await yieldMobile();
-  }
-  for (const id of Object.keys(MODELS.SKINS.nest)) {
-    const m = MODELS.nest(6, id);
-    m.rotation.y = 0.35;
-    shoot(m, `nest:${id}`, MODELS.NEST_R[5] * 1.42, MODELS.NEST_HT[5] + 44, SKIN_THUMBS);
-    disposeObj(m);
-    await yieldMobile();
-  }
-  for (const kind of ['queen', 'leader', 'soldier']) {
-    const rad = kind === 'queen' ? 28 : kind === 'leader' ? 25 : 18;
-    const hgt = kind === 'queen' ? 38 : kind === 'leader' ? 32 : 22;
-    for (const id of Object.keys(MODELS.SKINS[kind])) {
-      const m = MODELS.ant(kind, id);
-      m.rotation.y = 0.62;
-      shoot(m, `${kind}:${id}`, rad, hgt, SKIN_THUMBS);
-      disposeObj(m);
-      await yieldMobile();
-    }
   }
   disposeRig(rig);
 }
 let _lvThumbRig = null, _lvThumbTimer = 0;
+function _scheduleThumbRigDispose() {
+  if (!IS_MOBILE) return;
+  clearTimeout(_lvThumbTimer);
+  _lvThumbTimer = setTimeout(() => {
+    if (_lvThumbRig) { disposeRig(_lvThumbRig); _lvThumbRig = null; }
+  }, 1500);
+}
 function thumbOf(type, level = 1) {
-  if (type === 'wall') return THUMBS[`wall${level}`] || '';
-  if (type === 'nest') return THUMBS[`nest${NestCfg.tier(level)}`] || '';
+  if (type === 'wall') {
+    const key = `wall${level}`;
+    if (THUMBS[key]) return THUMBS[key];
+    try {
+      if (!_lvThumbRig) _lvThumbRig = setupThumbRig(IS_MOBILE ? 96 : 160);
+      shootWallThumb(_lvThumbRig, level);
+      _scheduleThumbRigDispose();
+      return THUMBS[key] || '';
+    } catch (e) { return ''; }
+  }
+  if (type === 'nest') {
+    const tier = NestCfg.tier(level), key = `nest${tier}`;
+    if (THUMBS[key]) return THUMBS[key];
+    try {
+      if (!_lvThumbRig) _lvThumbRig = setupThumbRig(IS_MOBILE ? 96 : 160);
+      shootNestThumb(_lvThumbRig, tier);
+      _scheduleThumbRigDispose();
+      return THUMBS[key] || '';
+    } catch (e) { return ''; }
+  }
   const vl = visLevel(level);
   const key = `${type}|${vl}`;
   if (THUMBS[key]) return THUMBS[key];
   try {
-    if (!_lvThumbRig) _lvThumbRig = setupThumbRig(IS_MOBILE ? 128 : 160);
+    if (!_lvThumbRig) _lvThumbRig = setupThumbRig(IS_MOBILE ? 96 : 160);
     const o = prepBldThumbModel(type, vl);
     const rad = (THUMB_SMALL[type] ? 20 : type === 'stinger' ? 30 : 32) * (1 + (vl - 1) * 0.025);
     const hgt = (THUMB_H8[type] || 34) * (1 + (vl - 1) * 0.035);
     _lvThumbRig.shoot(o, key, rad, hgt);
     disposeObj(o);
-    if (IS_MOBILE) {
-      clearTimeout(_lvThumbTimer);
-      _lvThumbTimer = setTimeout(() => {
-        if (_lvThumbRig) { disposeRig(_lvThumbRig); _lvThumbRig = null; }
-      }, 1500);
-    }
+    _scheduleThumbRigDispose();
     return THUMBS[key];
   } catch (e) {
     return THUMBS[type] || '';
@@ -6133,8 +6149,9 @@ const UI = {
     this.skinsEdges = this.bindScroll($('skins-grid'));
     this.colonyEdges = this.bindScroll($('colony-grid'));
     // menu
-    $('btn-new').onclick = () => { Audio.init(); Audio.sfx('click'); if (readSave()) this.confirm('Start a new kingdom?', 'Your saved base will be replaced.', () => Loading.run(newGame)); else Loading.run(newGame); };
-    $('btn-continue').onclick = () => { Audio.init(); Audio.sfx('click'); Loading.run(continueGame); };
+    $('btn-new').onclick = () => { Audio.init(); Audio.sfx('click'); tryLockLandscape(); if (readSave()) this.confirm('Start a new kingdom?', 'Your saved base will be replaced.', () => Loading.run(newGame)); else Loading.run(newGame); };
+    $('btn-continue').onclick = () => { Audio.init(); Audio.sfx('click'); tryLockLandscape(); Loading.run(continueGame); };
+    $('rotate').onclick = () => tryLockLandscape();
     $('btn-menu-settings').onclick = () => this.openSettings('menu');
     $('btn-menu-controls').onclick = () => this.openControls('menu');
     $('btn-quit').onclick = () => quitGame();
@@ -6596,7 +6613,7 @@ function applyQualitySetting() {
   sun.castShadow = Quality.level > 0;
   renderer.shadowMap.enabled = Quality.level > 0;
   PART.mesh.castShadow = Quality.level === 2;
-  const ms = Quality.level === 2 ? 2048 : 1024;
+  const ms = IS_MOBILE ? (Quality.level === 2 ? 1024 : 768) : (Quality.level === 2 ? 2048 : 1024);
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (typeof Weather !== 'undefined') Weather.syncDensity();
   resize();
@@ -6861,7 +6878,11 @@ function clearWorld() {
   clearGhost();
 }
 function loadWorld(d) {
+  ensureWorldInit();
   clearWorld();
+  if (IS_MOBILE && typeof LeafTransitionController !== 'undefined') {
+    setTimeout(() => LeafTransitionController.warmUp(), 1200);
+  }
   Game.coins = d ? d.coins : START_COINS;
   Game.battle = d ? d.battle : 1;
   Game.retry = d ? d.retry || 0 : 0;
@@ -6957,7 +6978,8 @@ function quitGame() {
 /* ------------------------------------------------------------------ */
 function render() {
   if (webglLost) return;
-  if (Game.mode === 'menu' && !Loading.shown) return;
+  if (Game.mode === 'menu' || Loading.shown) return;
+  if ($('rotate') && !$('rotate').classList.contains('hidden')) return;
   if (IS_MOBILE && typeof SkinPreview !== 'undefined' && SkinPreview.active) return;
   if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isCovered()) return;
   syncVisuals(); renderer.render(scene, camera); drawOverlay();
@@ -7048,12 +7070,34 @@ window.__roothold = { Game, BUILD, NestCfg, BattleCfg, ENEMY, WALL_TIERS, WallCf
 /* 20. Boot                                                             */
 /* ------------------------------------------------------------------ */
 function loadImage(src) { return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
+function tryLockLandscape() {
+  if (!IS_MOBILE || Platform.environment === 'crazygames') return;
+  try {
+    const docEl = document.documentElement;
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    const lock = () => {
+      try {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          const p = screen.orientation.lock('landscape');
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch (e) { /* ignore */ }
+    };
+    if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      let res;
+      try { res = req.call(docEl, { navigationUI: 'hide' }); } catch (_) { res = req.call(docEl); }
+      if (res && typeof res.then === 'function') res.then(lock, lock);
+      else lock();
+    } else {
+      lock();
+    }
+  } catch (e) { /* ignore */ }
+}
 function checkRotate() {
   const { vw, vh } = getViewportSize();
   const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  const portrait = vh > vw * 1.08 && Math.min(vw, vh) < 580 && isCoarse;
-  const showOverlay = portrait && Platform.environment !== 'crazygames';
-  $('rotate').classList.toggle('hidden', !showOverlay);
+  const portrait = vh > vw * 1.02 && (IS_MOBILE || isCoarse || vw < 768);
+  $('rotate').classList.toggle('hidden', !portrait);
   if (portrait) {
     resetPointerState();
     if (typeof Game !== 'undefined' && Game.mode === 'battle' && !Game.paused && !Platform.adBusy) {
@@ -7073,6 +7117,15 @@ function handleViewportChange() {
   checkRotate();
   if (typeof Tutorial !== 'undefined') Tutorial.reposition();
 }
+let _worldInited = false, _groundImg = null;
+function ensureWorldInit() {
+  if (_worldInited) return;
+  _worldInited = true;
+  buildGround(_groundImg || null);
+  buildDecor();
+  WallRender.init();
+  applyQualitySetting();
+}
 (async function boot() {
   loadSettings();
   if (Settings.quality === 'low') Quality.level = 0;
@@ -7087,26 +7140,37 @@ function handleViewportChange() {
   if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportChange, { passive: true });
   UI.init();
   const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); });
-  buildGround(null);
-  buildDecor();
-  WallRender.init();
-  rebuildNest(true); refreshBuildArea(); setupMoundAnts();
-  applyQualitySetting();
-  requestAnimationFrame(frame);
   Loading.set(15, 'The colony is waking up...');
+  if (!IS_MOBILE) {
+    ensureWorldInit();
+    rebuildNest(true); refreshBuildArea(); setupMoundAnts();
+    requestAnimationFrame(frame);
+  }
   const homeArt = ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
-  const img = await loadImage('assets/ground.webp');
-  if (img) buildGround(img);
-  Loading.set(Loading.p + 8, 'Painting the kingdom...');
-  try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
+  const groundReady = loadImage('assets/ground.webp').then((img) => {
+    _groundImg = img;
+    if (img && (!IS_MOBILE || _worldInited)) buildGround(img);
+  });
+  if (!IS_MOBILE) {
+    await groundReady;
+    Loading.set(Loading.p + 8, 'Painting the kingdom...');
+    try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
+  } else {
+    Loading.set(Loading.p + 8, 'Painting the kingdom...');
+  }
   await Promise.all(homeArt);
+  homeArt.length = 0;
   const bootT0 = performance.now();
-  await new Promise((r) => { const t = () => { const k = Math.min(1, (performance.now() - bootT0) / 1400); Loading.set(Loading.p + (100 - Loading.p) * k * 0.2); if (k < 1) requestAnimationFrame(t); else r(); }; t(); });
+  await new Promise((r) => { const t = () => { const k = Math.min(1, (performance.now() - bootT0) / (IS_MOBILE ? 700 : 1400)); Loading.set(Loading.p + (100 - Loading.p) * k * 0.2); if (k < 1) requestAnimationFrame(t); else r(); }; t(); });
   Loading.set(100, 'Welcome, little ruler.');
   await new Promise((r) => setTimeout(r, 120));
   if (location.search.includes('debug')) $('debug').classList.remove('hidden');
   await sdkReady;
   Platform.loadingStop();
+  if (IS_MOBILE) {
+    last = performance.now();
+    requestAnimationFrame(frame);
+  }
   // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
   if (!IS_MOBILE) Audio.init();
   showMenu();
