@@ -278,6 +278,33 @@ const WORKER_SPEED = 360;
 /* ------------------------------------------------------------------ */
 /* 2. Helpers                                                           */
 /* ------------------------------------------------------------------ */
+const IS_MOBILE = (() => {
+  try {
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const touch = (navigator.maxTouchPoints || 0) > 0;
+    const ua = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    return !!(ua || (coarse && touch));
+  } catch (e) {
+    return false;
+  }
+})();
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    let rad = typeof r === 'number' ? r : (Array.isArray(r) && r.length ? r[0] : 0);
+    rad = Math.max(0, Math.min(rad, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+    this.moveTo(x + rad, y);
+    this.lineTo(x + w - rad, y);
+    this.quadraticCurveTo(x + w, y, x + w, y + rad);
+    this.lineTo(x + w, y + h - rad);
+    this.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    this.lineTo(x + rad, y + h);
+    this.quadraticCurveTo(x, y + h, x, y + h - rad);
+    this.lineTo(x, y + rad);
+    this.quadraticCurveTo(x, y, x + rad, y);
+    this.closePath();
+    return this;
+  };
+}
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -298,17 +325,22 @@ function buildBounds(L) { const h = NestCfg.buildHalf(L); return { g0: GRID / 2 
 /* ------------------------------------------------------------------ */
 const Audio = {
   ctx: null, master: null, limiter: null, probe: null, sfxBus: null, musicBus: null, ambientBus: null,
-  muted: false, platformMuted: false, adMuted: false, started: false,
+  muted: false, platformMuted: false, adMuted: false, started: false, _activated: false,
   sfxEnds: [], bad: 0, lastRebuild: 0, _wdTimer: 0,
+  markActivated() { this._activated = true; },
   init() {
+    if (IS_MOBILE && !this._activated) return;
     if (this.ctx) {
-      if (!this.adMuted && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      if (!this.adMuted && !document.hidden && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    this.ctx = new AC();
-    if (!this.adMuted && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    try { this.ctx = new AC(); } catch (e) { return; }
+    this.ctx.onstatechange = () => {
+      if (this.ctx && this.ctx.state === 'running') this.applyMute();
+    };
+    if (!this.adMuted && !document.hidden && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -336,7 +368,11 @@ const Audio = {
   },
   resume() {
     if (this.adMuted || document.hidden) return;
-    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    if (!this.ctx && this._activated) this.init();
+    if (this.ctx && this.ctx.state !== 'running' && (this._activated || !IS_MOBILE)) this.ctx.resume().catch(() => {});
+  },
+  suspend() {
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
   },
   // master chain: buses -> master -> limiter -> speakers.
   // Probe sits AFTER the limiter so loud battle peaks never trigger false rebuilds.
@@ -368,7 +404,10 @@ const Audio = {
   // Only rebuild on true NaN/Infinity runaway after 2 consecutive checks, never on loud battle transients.
   watchdog() {
     const c = this.ctx; if (!c) return;
-    if (c.state !== 'running' && !document.hidden && !this.adMuted) { c.resume().catch(() => {}); return; }
+    if (c.state !== 'running' && !document.hidden && !this.adMuted) {
+      if (this._activated || !IS_MOBILE) c.resume().catch(() => {});
+      return;
+    }
     if (document.hidden || this.adMuted || c.state !== 'running') return;
     this.probe.getFloatTimeDomainData(this.probeBuf);
     let broken = false;
@@ -809,7 +848,7 @@ const Music = {
   },
   tick() {
     if (!this.ctx) return;
-    if (this.ctx.state !== 'running') { if (!document.hidden) Audio.resume(); return; }
+    if (this.ctx.state !== 'running') return;
     const w = this.desired();
     if (!this.cur || this.cur.name !== w) this.play(w);
     const s = this.cur, d = s.def, stepDur = 60 / d.bpm / d.sub;
@@ -1423,7 +1462,24 @@ const octx = overlay.getContext('2d');
 const stage = $('stage');
 let DPR = 1, SCALE = 1;
 
-const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: true, powerPreference: 'high-performance' });
+const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: !IS_MOBILE, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
+let webglLost = false;
+canvas3d.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  webglLost = true;
+  if (typeof resetPointerState === 'function') resetPointerState();
+  if (typeof Game !== 'undefined' && Game.mode === 'battle' && !Game.paused) {
+    Game.paused = true;
+    if (typeof Platform !== 'undefined') Platform.syncGameplay();
+  }
+}, false);
+canvas3d.addEventListener('webglcontextrestored', () => {
+  webglLost = false;
+  if (typeof Game !== 'undefined') Game.wallsDirty = true;
+  if (sun && sun.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  resize();
+  if (typeof render === 'function') render();
+}, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T3.PCFSoftShadowMap;
 renderer.toneMapping = T3.ACESFilmicToneMapping;
@@ -1477,10 +1533,12 @@ function resize() {
   canvas3d.style.width = overlay.style.width = `${VIEW_W}px`; canvas3d.style.height = overlay.style.height = `${VIEW_H}px`;
   stage.style.transform = `translate(${-VIEW_W * SCALE / 2}px, ${-VIEW_H * SCALE / 2}px) scale(${SCALE})`;
   const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H);
-  DPR = Math.max(0.85, Math.min(Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1, (window.devicePixelRatio || 1) * SCALE));
+  const maxDpr = IS_MOBILE ? (Quality.level === 2 ? 1.35 : Quality.level === 1 ? 1.15 : 0.95) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
+  DPR = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
+  const overlayDpr = IS_MOBILE ? Math.min(DPR, 1.15) : DPR;
   renderer.setPixelRatio(DPR);
   renderer.setSize(VIEW_W, VIEW_H, false);
-  overlay.width = Math.round(VIEW_W * DPR); overlay.height = Math.round(VIEW_H * DPR);
+  overlay.width = Math.round(VIEW_W * overlayDpr); overlay.height = Math.round(VIEW_H * overlayDpr);
   if (typeof Game !== 'undefined' && Game.nest) { Cam.fit = fitZoomFor(Game.nest.level); clampPan(); }
   if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isBusy && LeafTransitionController.isBusy()) {
     LeafTransitionController._syncLayout();
@@ -1532,7 +1590,8 @@ function buildGround(img) {
     tex.wrapS = tex.wrapT = T3.MirroredRepeatWrapping;
     tex.repeat.set(size / 1100, size / 733);
     tex.colorSpace = T3.SRGBColorSpace;
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    tex.anisotropy = IS_MOBILE ? Math.min(2, maxAniso) : maxAniso;
     mat = new T3.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd8c8b0 });
   } else mat = new T3.MeshStandardMaterial({ color: 0x4a3420, roughness: 1 });
   if (groundMesh) { scene.remove(groundMesh); groundMesh.geometry.dispose(); }
@@ -1606,22 +1665,23 @@ const Jungle = {
     };
     const newProp = (x, y) => { const pr = { x, y, need: ringOf(x, y), parts: [], state: 0, t0: 0, ax: rand(0, Math.PI * 2) }; this.props.push(pr); return pr; };
     const area = (EXT * 2) ** 2;
+    const jMul = IS_MOBILE ? 0.55 : 1;
     const rx = () => rand(C - EXT * CS, C + EXT * CS);
     const outside = (x, y) => ringOf(x, y) > 8;
     // grass clumps
-    for (let n = 0; n < area * 1.05; n++) {
+    for (let n = 0; n < area * 1.05 * jMul; n++) {
       const x = rx(), y = rx(); if (!outside(x, y)) continue;
       const pr = newProp(x, y), tall = pr.need > 20 ? 1.25 : 1;
-      const k = 5 + (n % 4);
+      const k = (IS_MOBILE ? 4 : 5) + (n % 4);
       for (let i = 0; i < k; i++) { col.setHSL(rand(0.2, 0.29), rand(0.45, 0.62), rand(0.2, 0.34)); push(pr, 'blade', x + rand(-14, 14), y + rand(-12, 12), 0, rand(-0.35, 0.35), rand(0, 6), rand(-0.35, 0.35), rand(1.6, 2.8), rand(16, 40) * tall, rand(1.6, 2.8), col.getHex()); }
     }
     // big leafy plants and ferns
-    for (let n = 0; n < area * 0.2; n++) {
+    for (let n = 0; n < area * 0.2 * jMul; n++) {
       const x = rx(), y = rx(); if (!outside(x, y)) continue;
       const pr = newProp(x, y), fern = n % 3 === 0, big = rand(0.8, 1.5) * (pr.need > 20 ? 1.3 : 1);
       const hgt = fern ? 6 : rand(26, 52) * big;
       if (!fern) push(pr, 'stem', x, y, 0, 0, 0, 0, 2.2 * big, hgt, 2.2 * big);
-      const nl = fern ? 7 : 3 + (n % 3);
+      const nl = fern ? (IS_MOBILE ? 5 : 7) : 3 + (n % 3);
       for (let i = 0; i < nl; i++) {
         col.setHSL(rand(0.22, 0.3), rand(0.5, 0.7), rand(0.22, 0.36));
         const a = i / nl * Math.PI * 2 + rand(-0.3, 0.3), ls = (fern ? rand(30, 44) : rand(46, 74)) * big;
@@ -1629,14 +1689,14 @@ const Jungle = {
       }
     }
     // rocks, boulders and pebbles (paduru)
-    for (let n = 0; n < area * 0.07; n++) {
+    for (let n = 0; n < area * 0.07 * jMul; n++) {
       const x = rx(), y = rx(); if (!outside(x, y)) continue;
       const pr = newProp(x, y), s = Math.random() < 0.8 ? rand(10, 24) : rand(28, 52);
       col.setHSL(rand(0.06, 0.1), rand(0.04, 0.14), rand(0.34, 0.52));
       push(pr, 'rock', x, y, s * 0.3, rand(0, 3), rand(0, 6), 0, s, s * rand(0.55, 0.85), s * rand(0.8, 1.1), col.getHex());
       for (let i = 0; i < 3; i++) { const ps = rand(2, 6); push(pr, 'peb', x + rand(-s * 1.6, s * 1.6), y + rand(-s * 1.4, s * 1.4), ps * 0.2, rand(0, 3), rand(0, 3), 0, ps, ps * 0.6, ps, col.getHex()); }
     }
-    for (let n = 0; n < area * 0.35; n++) {
+    for (let n = 0; n < area * 0.35 * jMul; n++) {
       const x = rx(), y = rx(); if (!outside(x, y)) continue;
       const pr = newProp(x, y), ps = rand(2, 5.5);
       col.setHSL(rand(0.06, 0.1), rand(0.05, 0.15), rand(0.3, 0.5));
@@ -1644,14 +1704,14 @@ const Jungle = {
     }
     // mushrooms
     const capCols = [0xb8341c, 0xc8823a, 0xe8d8b0, 0x9a5a7a];
-    for (let n = 0; n < area * 0.05; n++) {
+    for (let n = 0; n < area * 0.05 * jMul; n++) {
       const x = rx(), y = rx(); if (!outside(x, y)) continue;
       const pr = newProp(x, y);
       for (let i = 0; i < 1 + (n % 3); i++) { const s = rand(8, 20), ox = x + rand(-14, 14), oy = y + rand(-14, 14); push(pr, 'mstem', ox, oy, 0, 0, 0, 0, s * 0.22, s * 1.1, s * 0.22); push(pr, 'cap', ox, oy, s * 1.05, 0, 0, 0, s * 0.8, s * 0.55, s * 0.8, capCols[n % 4]); }
     }
     // fallen sticks and dry leaves
-    for (let n = 0; n < area * 0.04; n++) { const x = rx(), y = rx(); if (!outside(x, y)) continue; const pr = newProp(x, y); push(pr, 'stick', x, y, 2.2, 0, rand(0, 6), rand(-0.05, 0.05), rand(40, 120), 2.2, 2.2); }
-    for (let n = 0; n < area * 0.25; n++) { const x = rx(), y = rx(); if (!outside(x, y)) continue; const pr = newProp(x, y); col.setHSL(rand(0.05, 0.13), rand(0.45, 0.7), rand(0.2, 0.36)); const s = rand(18, 40); push(pr, 'flat', x, y, 1.1, rand(-0.12, 0.12), rand(0, 6), rand(-0.12, 0.12), s, 1, s * 0.9, col.getHex()); }
+    for (let n = 0; n < area * 0.04 * jMul; n++) { const x = rx(), y = rx(); if (!outside(x, y)) continue; const pr = newProp(x, y); push(pr, 'stick', x, y, 2.2, 0, rand(0, 6), rand(-0.05, 0.05), rand(40, 120), 2.2, 2.2); }
+    for (let n = 0; n < area * 0.25 * jMul; n++) { const x = rx(), y = rx(); if (!outside(x, y)) continue; const pr = newProp(x, y); col.setHSL(rand(0.05, 0.13), rand(0.45, 0.7), rand(0.2, 0.36)); const s = rand(18, 40); push(pr, 'flat', x, y, 1.1, rand(-0.12, 0.12), rand(0, 6), rand(-0.12, 0.12), s, 1, s * 0.9, col.getHex()); }
     // build instanced meshes
     this.group = new T3.Group(); scene.add(this.group);
     this.mesh = {};
@@ -1660,7 +1720,7 @@ const Jungle = {
       const im = new T3.InstancedMesh(defs[k].geo, defs[k].mat, list.length);
       list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.color !== undefined) im.setColorAt(i, col.setHex(it.color)); });
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.castShadow = defs[k].shadow; im.receiveShadow = true; im.frustumCulled = false;
+      im.castShadow = IS_MOBILE ? false : defs[k].shadow; im.receiveShadow = true; im.frustumCulled = false;
       this.group.add(im); this.mesh[k] = im;
     }
     // jungle floor: dark moss everywhere outside the cleared territory
@@ -4147,7 +4207,8 @@ function coinGlyph(x, y, r) {
   octx.beginPath(); octx.arc(x, y - r * 0.4, r * 0.2, 0, Math.PI * 2); octx.fill();
 }
 function drawOverlay() {
-  octx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const oDpr = IS_MOBILE ? Math.min(DPR, 1.15) : DPR;
+  octx.setTransform(oDpr, 0, 0, oDpr, 0, 0);
   octx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (Game.mode === 'menu') return;
   const zk = clamp(1.25 / Cam.zoom, 0.6, 1.3);
@@ -4220,8 +4281,8 @@ function drawOverlay() {
 const THUMBS = {}, SKIN_THUMBS = {};
 const THUMB_H8 = { stinger: 90, resin: 55, barracks: 50, farm: 50, lighttower: 62, lantern: 80, lens: 70, mortar: 40, thorn: 16, sap: 10, spore: 18, snap: 22, ember: 12, web: 40, rockfall: 30, amberspike: 18, fungus: 50, granary: 70, dew: 70, nectar: 60, brood: 50, amber: 60, jelly: 60 };
 const THUMB_SMALL = { lighttower: 1, thorn: 1, sap: 1, spore: 1, snap: 1, ember: 1, web: 1, rockfall: 1, amberspike: 1 };
-function setupThumbRig(size = 160) {
-  const r = new T3.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+function setupThumbRig(size = IS_MOBILE ? 128 : 160) {
+  const r = new T3.WebGLRenderer({ antialias: !IS_MOBILE, alpha: true, preserveDrawingBuffer: true });
   r.setSize(size, size); r.setPixelRatio(1);
   r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.outputColorSpace = T3.SRGBColorSpace;
   const sc = new T3.Scene();
@@ -4239,6 +4300,14 @@ function setupThumbRig(size = 160) {
   };
   return { r, sc, cam, shoot };
 }
+function disposeRig(rig) {
+  if (!rig || !rig.r) return;
+  try {
+    rig.r.dispose();
+    if (!IS_MOBILE && rig.r.forceContextLoss) rig.r.forceContextLoss();
+    if (rig.r.domElement) { rig.r.domElement.width = 1; rig.r.domElement.height = 1; }
+  } catch (e) { /* ignore */ }
+}
 function prepBldThumbModel(k, lv) {
   const o = MODELS.building(MODEL_KEY[k] || k, visLevel(lv));
   if (BUILD[k]) MODELS.adorn(o, lv, BUILD[k].size);
@@ -4251,17 +4320,25 @@ function prepBldThumbModel(k, lv) {
   }
   return o;
 }
-function renderThumbnails() {
-  const { r, shoot } = setupThumbRig(160);
+async function renderThumbnails() {
+  const rig = setupThumbRig(IS_MOBILE ? 128 : 160);
+  const { shoot } = rig;
+  let step = 0;
+  const yieldMobile = async () => {
+    step++;
+    if (IS_MOBILE && step % 10 === 0) await new Promise((res) => setTimeout(res, 0));
+  };
   for (const k of SHOP_ORDER) {
     if (k === 'wall') continue;
     const o = prepBldThumbModel(k, 1);
     shoot(o, `${k}|1`, THUMB_SMALL[k] ? 20 : k === 'stinger' ? 30 : 32, THUMB_H8[k] || 34);
     THUMBS[k] = THUMBS[`${k}|1`];
     disposeObj(o);
+    await yieldMobile();
   }
   // wall tiers: three-post run matching WallRender.rebuild()
-  WALL_TIERS.forEach((T, i) => {
+  for (let i = 0; i < WALL_TIERS.length; i++) {
+    const T = WALL_TIERS[i];
     const g = new T3.Group(), t = i + 1, ph = WallRender.post(t);
     const pw = T.geo === 'cyl' ? 15 : T.geo === 'rock' ? 22 : 20;
     for (let j = -1; j <= 1; j++) {
@@ -4279,12 +4356,21 @@ function renderThumbnails() {
     l.scale.set(CS * 2, ph * (t >= 6 ? 0.80 : 0.72), t >= 6 ? 15 : 12); g.add(l);
     g.rotation.y = 0.5;
     shoot(g, `wall${t}`, 42, ph + (T.spikes ? 14 : 0));
-  });
-  for (let l = 1; l <= 10; l++) shoot(MODELS.nest(l), `nest${l}`, MODELS.NEST_R[l - 1] * (l >= 8 ? 1.5 : 1.25), MODELS.NEST_HT[l - 1] + (l >= 5 ? 40 : 0));
+    disposeObj(g);
+    await yieldMobile();
+  }
+  for (let l = 1; l <= 10; l++) {
+    const nm = MODELS.nest(l);
+    shoot(nm, `nest${l}`, MODELS.NEST_R[l - 1] * (l >= 8 ? 1.5 : 1.25), MODELS.NEST_HT[l - 1] + (l >= 5 ? 40 : 0));
+    disposeObj(nm);
+    await yieldMobile();
+  }
   for (const id of Object.keys(MODELS.SKINS.nest)) {
     const m = MODELS.nest(6, id);
     m.rotation.y = 0.35;
     shoot(m, `nest:${id}`, MODELS.NEST_R[5] * 1.42, MODELS.NEST_HT[5] + 44, SKIN_THUMBS);
+    disposeObj(m);
+    await yieldMobile();
   }
   for (const kind of ['queen', 'leader', 'soldier']) {
     const rad = kind === 'queen' ? 28 : kind === 'leader' ? 25 : 18;
@@ -4293,12 +4379,13 @@ function renderThumbnails() {
       const m = MODELS.ant(kind, id);
       m.rotation.y = 0.62;
       shoot(m, `${kind}:${id}`, rad, hgt, SKIN_THUMBS);
+      disposeObj(m);
+      await yieldMobile();
     }
   }
-  r.dispose();
-  r.forceContextLoss && r.forceContextLoss();
+  disposeRig(rig);
 }
-let _lvThumbRig = null;
+let _lvThumbRig = null, _lvThumbTimer = 0;
 function thumbOf(type, level = 1) {
   if (type === 'wall') return THUMBS[`wall${level}`] || '';
   if (type === 'nest') return THUMBS[`nest${NestCfg.tier(level)}`] || '';
@@ -4306,12 +4393,18 @@ function thumbOf(type, level = 1) {
   const key = `${type}|${vl}`;
   if (THUMBS[key]) return THUMBS[key];
   try {
-    if (!_lvThumbRig) _lvThumbRig = setupThumbRig(160);
+    if (!_lvThumbRig) _lvThumbRig = setupThumbRig(IS_MOBILE ? 128 : 160);
     const o = prepBldThumbModel(type, vl);
     const rad = (THUMB_SMALL[type] ? 20 : type === 'stinger' ? 30 : 32) * (1 + (vl - 1) * 0.025);
     const hgt = (THUMB_H8[type] || 34) * (1 + (vl - 1) * 0.035);
     _lvThumbRig.shoot(o, key, rad, hgt);
     disposeObj(o);
+    if (IS_MOBILE) {
+      clearTimeout(_lvThumbTimer);
+      _lvThumbTimer = setTimeout(() => {
+        if (_lvThumbRig) { disposeRig(_lvThumbRig); _lvThumbRig = null; }
+      }, 1500);
+    }
     return THUMBS[key];
   } catch (e) {
     return THUMBS[type] || '';
@@ -5270,15 +5363,15 @@ const Weather = {
 /* 22c. Royal Armory: Nest & Hero 3D Skins                            */
 /* ------------------------------------------------------------------ */
 const SkinPreview = {
-  r: null, sc: null, cam: null, holder: null, model: null, plinth: null,
-  active: false, raf: 0, yaw: 0.55, drag: false, lastX: 0, t: 0, lastT: 0, key: '',
+  r: null, sc: null, cam: null, holder: null, model: null, plinth: null, ring: null,
+  active: false, raf: 0, yaw: 0.55, drag: false, lastX: 0, t: 0, lastT: 0, key: '', _bound: false,
   ensure() {
     if (this.r) return;
     const cv = $('skin-preview-canvas');
     if (!cv) return;
-    const r = new T3.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    const r = new T3.WebGLRenderer({ canvas: cv, antialias: !IS_MOBILE, alpha: true });
     r.setSize(380, 270, false);
-    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    r.setPixelRatio(IS_MOBILE ? Math.min(1.25, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1));
     r.toneMapping = T3.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.25;
     r.outputColorSpace = T3.SRGBColorSpace;
@@ -5303,20 +5396,38 @@ const SkinPreview = {
     const holder = new T3.Group();
     sc.add(holder);
     const cam = new T3.PerspectiveCamera(34, 380 / 270, 1, 2000);
-    Object.assign(this, { r, sc, cam, holder, plinth });
+    Object.assign(this, { r, sc, cam, holder, plinth, ring });
 
-    cv.addEventListener('pointerdown', (e) => {
-      this.drag = true; this.lastX = e.clientX;
-      try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
-    });
-    window.addEventListener('pointermove', (e) => {
-      if (!this.drag || !this.active) return;
-      this.yaw += (e.clientX - this.lastX) * 0.012;
-      this.lastX = e.clientX;
-    });
-    const end = () => { this.drag = false; };
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    if (!this._bound) {
+      this._bound = true;
+      cv.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.dispose();
+      }, false);
+      cv.addEventListener('pointerdown', (e) => {
+        this.drag = true; this.lastX = e.clientX;
+        try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!this.drag || !this.active) return;
+        this.yaw += (e.clientX - this.lastX) * 0.012;
+        this.lastX = e.clientX;
+      });
+      const end = () => { this.drag = false; };
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    }
+  },
+  dispose() {
+    this.stop();
+    if (this.model) { disposeObj(this.model); if (this.holder) this.holder.remove(this.model); this.model = null; }
+    if (this.plinth) { this.plinth.geometry.dispose(); this.plinth.material.dispose(); this.plinth = null; }
+    if (this.ring) { this.ring.geometry.dispose(); this.ring.material.dispose(); this.ring = null; }
+    if (this.r) {
+      try { this.r.dispose(); } catch (e) { /* ignore */ }
+      this.r = null;
+    }
+    this.sc = null; this.cam = null; this.holder = null; this.key = '';
   },
   show(cat, id) {
     this.ensure();
@@ -5324,7 +5435,7 @@ const SkinPreview = {
     const k = `${cat}:${id}:${nestTier || 6}`;
     if (this.key !== k) {
       this.key = k;
-      if (this.model) { this.holder.remove(this.model); this.model = null; }
+      if (this.model) { disposeObj(this.model); this.holder.remove(this.model); this.model = null; }
       const m = cat === 'nest' ? MODELS.nest(Math.max(5, nestTier || 6), id) : MODELS.ant(cat, id);
       const scVal = cat === 'nest' ? 0.92 : cat === 'queen' ? 1.85 : cat === 'leader' ? 2.0 : 2.15;
       m.scale.setScalar(scVal);
@@ -5409,7 +5520,8 @@ const SkinsUI = {
   },
   close() {
     $('skins').classList.add('hidden');
-    SkinPreview.stop();
+    if (IS_MOBILE) SkinPreview.dispose();
+    else SkinPreview.stop();
     Platform.syncGameplay();
   },
   select(id) {
@@ -5709,7 +5821,7 @@ const Story = {
 /* 23. Painted home screen (fairy-tale intro) + kingdom loading screen   */
 /* ------------------------------------------------------------------ */
 const Home = {
-  parts: [], raf: 0, played: false,
+  parts: [], raf: 0, played: false, sprites: null,
   show() {
     const m = $('menu');
     m.classList.remove('play', 'skip'); void m.offsetWidth;
@@ -5719,9 +5831,21 @@ const Home = {
     this.startFx();
   },
   hide() { cancelAnimationFrame(this.raf); this.raf = 0; },
+  makeSprite(rgb) {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 32;
+    const gctx = c.getContext('2d');
+    const g = gctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, `rgba(${rgb},0.92)`);
+    g.addColorStop(0.25, `rgba(${rgb},0.36)`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    gctx.fillStyle = g; gctx.fillRect(0, 0, 32, 32);
+    return c;
+  },
   startFx() {
     const cv = $('home-sparks'), cx = cv.getContext('2d');
-    if (!this.parts.length) for (let i = 0; i < 70; i++) this.parts.push(this.spawn(true));
+    if (!this.sprites) this.sprites = { fire: this.makeSprite('255,214,110'), pale: this.makeSprite('255,246,220') };
+    const count = IS_MOBILE ? 45 : 70;
+    if (!this.parts.length) for (let i = 0; i < count; i++) this.parts.push(this.spawn(true));
     let last = performance.now();
     const step = (now) => {
       if (Game.mode !== 'menu' || $('menu').classList.contains('hidden')) { this.raf = 0; return; }
@@ -5732,10 +5856,11 @@ const Home = {
         p.t += dt; p.x += (p.vx + Math.sin(p.t * p.f) * 10) * dt; p.y += p.vy * dt;
         if (p.y < -20 || p.x > 1300 || p.x < -20) Object.assign(p, this.spawn(false));
         const tw = 0.55 + 0.45 * Math.sin(p.t * p.tw + p.ph);
-        const g = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
-        g.addColorStop(0, `rgba(${p.c},${0.9 * tw})`); g.addColorStop(0.25, `rgba(${p.c},${0.35 * tw})`); g.addColorStop(1, `rgba(${p.c},0)`);
-        cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.r * 4, 0, 7); cx.fill();
+        cx.globalAlpha = tw;
+        const sz = p.r * 8, half = sz * 0.5;
+        cx.drawImage(p.fire ? this.sprites.fire : this.sprites.pale, p.x - half, p.y - half, sz, sz);
       }
+      cx.globalAlpha = 1;
       cx.globalCompositeOperation = 'source-over';
       this.raf = requestAnimationFrame(step);
     };
@@ -5744,7 +5869,7 @@ const Home = {
   spawn(any) {
     const fire = Math.random() < 0.35;
     return { x: Math.random() * 1280, y: any ? Math.random() * 720 : 730, vx: (Math.random() - 0.3) * 14, vy: -(8 + Math.random() * 22),
-      r: fire ? 2 + Math.random() * 1.6 : 0.8 + Math.random() * 1.4, c: fire ? '255,214,110' : '255,246,220', t: 0, f: 0.4 + Math.random(), tw: 1 + Math.random() * 3, ph: Math.random() * 6 };
+      r: fire ? 2 + Math.random() * 1.6 : 0.8 + Math.random() * 1.4, fire, t: 0, f: 0.4 + Math.random(), tw: 1 + Math.random() * 3, ph: Math.random() * 6 };
   },
 };
 const TIPS = [
@@ -5935,16 +6060,19 @@ const Daily = {
 /* ------------------------------------------------------------------ */
 /* 15. UI                                                               */
 /* ------------------------------------------------------------------ */
-const Quality = { level: 2, slow: 0 };
+const Quality = { level: IS_MOBILE ? 1 : 2, slow: 0 };
 const coinSpan = '<span class="coin-ico"></span>';
 const UI = {
   shopTab: 'defense', panelFor: null, toastT: null, bannerT: null, confirmCb: null, settingsFrom: 'menu',
   init() {
-    $('btn-shop').onclick = () => { Audio.init(); Audio.sfx('click'); this.openShop(); };
+    $('btn-shop').onclick = () => { Audio.markActivated(); Audio.init(); Audio.sfx('click'); this.openShop(); };
     $('shop-close').onclick = () => { if (!CrazyAds._pending) this.closeShop(); };
-    const unlock = () => { Audio.init(); Audio.resume(); };
-    document.addEventListener('pointerdown', unlock, { passive: true });
-    document.addEventListener('keydown', unlock, { passive: true });
+    const unlock = () => { Audio.markActivated(); Audio.init(); Audio.resume(); };
+    document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+    document.addEventListener('touchstart', unlock, { capture: true, passive: true });
+    document.addEventListener('touchend', unlock, { capture: true, passive: true });
+    document.addEventListener('click', unlock, { capture: true, passive: true });
+    document.addEventListener('keydown', unlock, { capture: true, passive: true });
     $('shop').addEventListener('pointerdown', (e) => { if (e.target.id === 'shop' && !CrazyAds._pending) this.closeShop(); });
     $('btn-speed').onclick = () => toggleSpeed();
     if ($('btn-pause')) $('btn-pause').onclick = () => { Audio.init(); Audio.sfx('click'); this.openPause(); };
@@ -6464,7 +6592,7 @@ function cancelPlacing() { if (!Game.placing) return; Game.placing = null; clear
 function toggleSpeed() { Game.speed = Game.speed === 1 ? 2 : Game.speed === 2 ? 3 : 1; $('btn-speed').textContent = `${Game.speed}×`; Audio.sfx('click'); }
 function applyQualitySetting() {
   const q = Settings.quality;
-  Quality.level = q === 'low' ? 0 : 2; Quality.slow = 0;
+  Quality.level = q === 'low' ? 0 : (q === 'high' ? 2 : (IS_MOBILE ? 1 : 2)); Quality.slow = 0;
   sun.castShadow = Quality.level > 0;
   renderer.shadowMap.enabled = Quality.level > 0;
   PART.mesh.castShadow = Quality.level === 2;
@@ -6482,10 +6610,11 @@ const groundPlane = new T3.Plane(new T3.Vector3(0, 1, 0), 0);
 const _ndc = new T3.Vector2(), _hit = new T3.Vector3();
 function toWorld(ev) {
   const r = canvas3d.getBoundingClientRect();
-  _ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  const rw = Math.max(1, r.width), rh = Math.max(1, r.height);
+  _ndc.set(((ev.clientX - r.left) / rw) * 2 - 1, -((ev.clientY - r.top) / rh) * 2 + 1);
   raycaster.setFromCamera(_ndc, camera);
   raycaster.ray.intersectPlane(groundPlane, _hit);
-  return { x: _hit.x + W / 2, y: _hit.z + H / 2, sx: (ev.clientX - r.left) / r.width * VIEW_W, sy: (ev.clientY - r.top) / r.height * VIEW_H };
+  return { x: _hit.x + W / 2, y: _hit.z + H / 2, sx: (ev.clientX - r.left) / rw * VIEW_W, sy: (ev.clientY - r.top) / rh * VIEW_H };
 }
 function ghostCell(p, type) {
   const size = BUILD[type].size;
@@ -6549,7 +6678,8 @@ function resetPointerState() {
 }
 function onDown(ev) {
   if (Game.mode === 'menu' || UI.anyModal()) return;
-  Audio.init();
+  Audio.markActivated(); Audio.init();
+  if (!Ptr.pts.has(ev.pointerId) && Ptr.pts.size >= 2) return;
   Ptr.pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
   if (Ptr.pts.size === 2) {
     const [a, b] = [...Ptr.pts.values()];
@@ -6645,10 +6775,14 @@ canvas3d.addEventListener('pointerdown', onDown);
 window.addEventListener('pointermove', onMove);
 window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
+canvas3d.addEventListener('lostpointercapture', onUp);
 window.addEventListener('blur', resetPointerState);
+window.addEventListener('pagehide', () => { resetPointerState(); Audio.suspend(); });
 canvas3d.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas3d.addEventListener('pointerleave', () => { if (!Ptr.down) Game.ghost.visible = false; });
 canvas3d.addEventListener('wheel', (ev) => { ev.preventDefault(); if (Game.mode === 'menu') return; Cam.user = clamp(Cam.user * (ev.deltaY > 0 ? 1.1 : 1 / 1.1), 0.45, 1.6); }, { passive: false });
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
 window.addEventListener('keydown', (ev) => {
   if (ev.repeat || Platform.adBusy || CrazyAds._pending || (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isBusy())) return;
   if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
@@ -6770,7 +6904,7 @@ function loadWorld(d) {
   Platform.syncGameplay();
   Audio.init();
   afterPowerChange();
-  syncVisuals(); renderer.render(scene, camera);
+  syncVisuals(); if (!webglLost) renderer.render(scene, camera);
   setTimeout(() => Advisor.tick(), 2600);
   Daily.maybeAuto();
 }
@@ -6822,7 +6956,9 @@ function quitGame() {
 /* 18. Main loop                                                        */
 /* ------------------------------------------------------------------ */
 function render() {
+  if (webglLost) return;
   if (Game.mode === 'menu' && !Loading.shown) return;
+  if (IS_MOBILE && typeof SkinPreview !== 'undefined' && SkinPreview.active) return;
   if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isCovered()) return;
   syncVisuals(); renderer.render(scene, camera); drawOverlay();
   if (Game.mode === 'build' && Advisor.isTouring()) Tutorial.reposition();
@@ -6962,7 +7098,7 @@ function handleViewportChange() {
   const img = await loadImage('assets/ground.webp');
   if (img) buildGround(img);
   Loading.set(Loading.p + 8, 'Painting the kingdom...');
-  try { renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
+  try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
   await Promise.all(homeArt);
   const bootT0 = performance.now();
   await new Promise((r) => { const t = () => { const k = Math.min(1, (performance.now() - bootT0) / 1400); Loading.set(Loading.p + (100 - Loading.p) * k * 0.2); if (k < 1) requestAnimationFrame(t); else r(); }; t(); });
@@ -6971,14 +7107,15 @@ function handleViewportChange() {
   if (location.search.includes('debug')) $('debug').classList.remove('hidden');
   await sdkReady;
   Platform.loadingStop();
-  // Audio initializes cleanly and resumes seamlessly on the player's very first menu click/key without blocking entry.
-  Audio.init();
+  // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
+  if (!IS_MOBILE) Audio.init();
   showMenu();
   Loading.close();
 })();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     resetPointerState();
+    Audio.suspend();
     if (Game.mode !== 'menu') { saveGame(); if (Game.mode === 'battle' && !Game.paused) UI.openPause(); }
   } else if (!Platform.adBusy) {
     Audio.resume();

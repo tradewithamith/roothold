@@ -9,7 +9,17 @@
 
   const VW = 1920;
   const VH = 1080;
-  const BAKE_SCALE = 0.75; // Crisp 2D art with compact GPU texture footprint
+  const IS_MOBILE = (() => {
+    try {
+      const coarse = global.matchMedia && global.matchMedia('(pointer: coarse)').matches;
+      const touch = ((global.navigator && global.navigator.maxTouchPoints) || 0) > 0;
+      const ua = /Android|iPhone|iPad|iPod|Mobile/i.test((global.navigator && global.navigator.userAgent) || '');
+      return !!(ua || (coarse && touch));
+    } catch (e) {
+      return false;
+    }
+  })();
+  const BAKE_SCALE = IS_MOBILE ? 0.45 : 0.75; // Compact GPU texture footprint on mobile, full crispness on desktop
 
   function sharedDefsXml(includeBlurShadow) {
     const blur = includeBlurShadow
@@ -276,7 +286,7 @@
     ];
   }
 
-  function buildCrestSvgString() {
+  function buildCrestSvgString(includeBlurShadow = true) {
     let wings = '';
     for (const s of [-1, 1]) {
       wings += `<g transform="translate(320,162) scale(${s},1)">
@@ -290,8 +300,8 @@
       </g>`;
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
-      ${sharedDefsXml(true)}
-      <g filter="url(#lw-sh-crest)">
+      ${sharedDefsXml(includeBlurShadow)}
+      <g${includeBlurShadow ? ' filter="url(#lw-sh-crest)"' : ''}>
         ${wings}
         <path d="M 320,44 C 378,56 416,58 430,66 C 434,154 414,228 320,274 C 226,228 206,154 210,66 C 224,58 262,56 320,44 Z" fill="url(#lw-gold-rim)" stroke="#5C3202" stroke-width="3"/>
         <path d="M 320,58 C 370,69 402,71 414,78 C 417,154 399,216 320,257 C 241,216 223,154 226,78 C 238,71 270,69 320,58 Z" fill="url(#lw-shield-core)" stroke="url(#lw-gold-bevel)" stroke-width="4"/>
@@ -385,9 +395,10 @@
       root.appendChild(stage);
       this._stage = stage;
 
-      const defsHead = sharedDefsXml(true);
+      const useBlurShadow = !IS_MOBILE;
+      const defsHead = sharedDefsXml(useBlurShadow);
       const specs = getSheetSpecs();
-      const bakes = [];
+      const bakeTasks = [];
       this._layers = [];
 
       for (const sp of specs) {
@@ -401,8 +412,8 @@
 
         const cw = Math.max(1, Math.round(sp.bw * BAKE_SCALE));
         const ch = Math.max(1, Math.round(sp.bh * BAKE_SCALE));
-        const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}" viewBox="${sp.bx} ${sp.by} ${sp.bw} ${sp.bh}">${defsHead}<g filter="url(#lw-sh)">${sp.body}</g></svg>`;
-        bakes.push(bakeSvgToCanvas(svgStr, cv, cw, ch));
+        const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}" viewBox="${sp.bx} ${sp.by} ${sp.bw} ${sp.bh}">${defsHead}<g${useBlurShadow ? ' filter="url(#lw-sh)"' : ''}>${sp.body}</g></svg>`;
+        bakeTasks.push(() => bakeSvgToCanvas(svgStr, cv, cw, ch));
 
         this._layers.push({ el: cv, dx: sp.dx, dy: sp.dy, rotOut: sp.rotOut, delay: sp.delay });
       }
@@ -423,7 +434,9 @@
       crestWrap.className = 'lw-crest-wrap';
       const crestCanvas = document.createElement('canvas');
       crestCanvas.className = 'lw-crest-svg';
-      bakes.push(bakeSvgToCanvas(buildCrestSvgString(), crestCanvas, 640, 360));
+      const crestW = IS_MOBILE ? 448 : 640;
+      const crestH = IS_MOBILE ? 252 : 360;
+      bakeTasks.push(() => bakeSvgToCanvas(buildCrestSvgString(useBlurShadow), crestCanvas, crestW, crestH));
       crestWrap.appendChild(crestCanvas);
 
       const textBox = document.createElement('div');
@@ -447,7 +460,15 @@
       host.appendChild(root);
       this._root = root;
 
-      this._bakePromise = Promise.all(bakes);
+      if (IS_MOBILE) {
+        this._bakePromise = (async () => {
+          for (let i = 0; i < bakeTasks.length; i += 2) {
+            await Promise.all(bakeTasks.slice(i, i + 2).map((fn) => fn()));
+          }
+        })();
+      } else {
+        this._bakePromise = Promise.all(bakeTasks.map((fn) => fn()));
+      }
 
       this._initParticles();
       this._syncLayout();
@@ -699,7 +720,7 @@
   const scheduleWarm = () => {
     setTimeout(() => {
       LeafTransitionController.warmUp();
-    }, 40);
+    }, IS_MOBILE ? 1200 : 40);
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', scheduleWarm, { once: true });
