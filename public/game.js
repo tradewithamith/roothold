@@ -1481,7 +1481,7 @@ canvas3d.addEventListener('webglcontextrestored', () => {
   if (typeof render === 'function') render();
 }, false);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T3.PCFSoftShadowMap;
+renderer.shadowMap.type = IS_MOBILE ? T3.PCFShadowMap : T3.PCFSoftShadowMap;
 renderer.toneMapping = T3.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 renderer.outputColorSpace = T3.SRGBColorSpace;
@@ -1537,7 +1537,7 @@ function resize() {
   const rawDpr = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
   if (IS_MOBILE) {
     const px = Math.max(1, VIEW_W * VIEW_H);
-    DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(1100000 / px)));
+    DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(850000 / px)));
   } else {
     DPR = rawDpr;
   }
@@ -1643,15 +1643,16 @@ const Jungle = {
   props: [], meshes: [], half: 0, floorHalf: 0, floorTarget: 0, falling: [], clearing: null, ready: false,
   init() {
     const MJ = MODELS.JG;
+    const sway = (m, str, mode) => (IS_MOBILE ? m : MODELS.attachWindSway(m, str, mode));
     const defs = {
-      blade: { geo: MJ.blade, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.85 }), 0.54, 0x5effd6), 1.15, 'stem'), shadow: false },
-      stem: { geo: MJ.stem, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0x4e7d2a, roughness: 0.8 }), 0.36, 0x4ee8cc), 0.45, 'stem'), shadow: true },
-      leaf: { geo: MJ.leaf, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.75, side: T3.DoubleSide }), 0.60, 0x58ffe0), 0.95, 'leaf'), shadow: true },
+      blade: { geo: MJ.blade, mat: sway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.85 }), 0.54, 0x5effd6), 1.15, 'stem'), shadow: false },
+      stem: { geo: MJ.stem, mat: sway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0x4e7d2a, roughness: 0.8 }), 0.36, 0x4ee8cc), 0.45, 'stem'), shadow: true },
+      leaf: { geo: MJ.leaf, mat: sway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.75, side: T3.DoubleSide }), 0.60, 0x58ffe0), 0.95, 'leaf'), shadow: true },
       flat: { geo: MODELS.GEO.leaf, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.9, side: T3.DoubleSide }), 0.36, 0x6ad8ff), shadow: false },
       rock: { geo: MJ.rock, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 0.28, 0x78c8ff), shadow: true },
       peb: { geo: MJ.peb, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 0.24, 0x78c8ff), shadow: false },
       mstem: { geo: MJ.cyl, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0xeadfc8, roughness: 0.8 }), 0.25, 0x7ce6ff), shadow: true },
-      cap: { geo: MJ.cap, mat: MODELS.attachWindSway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.6 }), 0.18, 0x6affcc), 0.18, 'stem'), shadow: true },
+      cap: { geo: MJ.cap, mat: sway(MODELS.attachNightRim(new T3.MeshStandardMaterial({ roughness: 0.6 }), 0.18, 0x6affcc), 0.18, 'stem'), shadow: true },
       stick: { geo: MJ.stick, mat: MODELS.attachNightRim(new T3.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 }), 0.24, 0x68c4ff), shadow: true },
     };
     this.mats = {};
@@ -1671,7 +1672,7 @@ const Jungle = {
     };
     const newProp = (x, y) => { const pr = { x, y, need: ringOf(x, y), parts: [], state: 0, t0: 0, ax: rand(0, Math.PI * 2) }; this.props.push(pr); return pr; };
     const area = (EXT * 2) ** 2;
-    const jMul = IS_MOBILE ? 0.55 : 1;
+    const jMul = IS_MOBILE ? 0.28 : 1;
     const rx = () => rand(C - EXT * CS, C + EXT * CS);
     const outside = (x, y) => ringOf(x, y) > 8;
     // grass clumps
@@ -1730,7 +1731,7 @@ const Jungle = {
       this.group.add(im); this.mesh[k] = im;
     }
     // jungle floor: dark moss everywhere outside the cleared territory
-    this.floorCv = document.createElement('canvas'); this.floorCv.width = this.floorCv.height = 512;
+    this.floorCv = document.createElement('canvas'); this.floorCv.width = this.floorCv.height = IS_MOBILE ? 256 : 512;
     this.floorTex = new T3.CanvasTexture(this.floorCv); this.floorTex.colorSpace = T3.SRGBColorSpace;
     const fs = EXT * 2 * CS + 400;
     this.floor = new T3.Mesh(new T3.PlaneGeometry(fs, fs).rotateX(-Math.PI / 2), new T3.MeshBasicMaterial({ map: this.floorTex, transparent: true, depthWrite: false }));
@@ -1739,7 +1740,7 @@ const Jungle = {
     this.ready = true;
   },
   drawFloor(h) {
-    const g = this.floorCv.getContext('2d'), N = 512, k = N / this.floorSize;
+    const g = this.floorCv.getContext('2d'), N = this.floorCv.width, k = N / this.floorSize;
     g.clearRect(0, 0, N, N);
     g.fillStyle = 'rgba(26,38,12,0.62)'; g.fillRect(0, 0, N, N);
     const specks = Quality.level === 0 ? 50 : 120;
@@ -1828,7 +1829,8 @@ function buildDecor() {
   Jungle.init();
   // a few large far props past the jungle edge
   const decor = new T3.Group(); scene.add(decor);
-  for (let i = 0; i < 40; i++) {
+  const decorCount = IS_MOBILE ? 18 : 40;
+  for (let i = 0; i < decorCount; i++) {
     const a = rand(0, Math.PI * 2), r = rand(1350, 1900), x = W / 2 + Math.cos(a) * r, y = H / 2 + Math.sin(a) * r;
     const k = i % 4; let o;
     if (k === 0) o = MODELS.decorRock(rand(40, 90)); else if (k === 1) o = MODELS.mushroom(rand(26, 44)); else if (k === 2) o = MODELS.acorn(rand(30, 40)); else o = MODELS.stick(rand(140, 220));
@@ -1844,8 +1846,8 @@ function makeParticles(max, material) {
   scene.add(mesh);
   return { mesh, list: [], max };
 }
-const PART = makeParticles(1000, new T3.MeshStandardMaterial({ roughness: 0.8 }));
-const GLOW = makeParticles(600, new T3.MeshBasicMaterial({ transparent: true, blending: T3.AdditiveBlending, depthWrite: false }));
+const PART = makeParticles(IS_MOBILE ? 350 : 1000, new T3.MeshStandardMaterial({ roughness: 0.8 }));
+const GLOW = makeParticles(IS_MOBILE ? 250 : 600, new T3.MeshBasicMaterial({ transparent: true, blending: T3.AdditiveBlending, depthWrite: false }));
 PART.mesh.castShadow = true;
 const _m4 = new T3.Matrix4(), _q = new T3.Quaternion(), _e = new T3.Euler(), _s = new T3.Vector3(), _p = new T3.Vector3();
 const COLOR_CACHE = Object.create(null);
@@ -4289,6 +4291,7 @@ const THUMB_H8 = { stinger: 90, resin: 55, barracks: 50, farm: 50, lighttower: 6
 const THUMB_SMALL = { lighttower: 1, thorn: 1, sap: 1, spore: 1, snap: 1, ember: 1, web: 1, rockfall: 1, amberspike: 1 };
 function setupThumbRig(size = IS_MOBILE ? 96 : 160) {
   const r = new T3.WebGLRenderer({ antialias: !IS_MOBILE, alpha: true, preserveDrawingBuffer: true });
+  if (r.domElement) r.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault(), false);
   r.setSize(size, size); r.setPixelRatio(1);
   r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.outputColorSpace = T3.SRGBColorSpace;
   const sc = new T3.Scene();
@@ -4310,7 +4313,7 @@ function disposeRig(rig) {
   if (!rig || !rig.r) return;
   try {
     rig.r.dispose();
-    if (!IS_MOBILE && rig.r.forceContextLoss) rig.r.forceContextLoss();
+    if (rig.r.forceContextLoss) rig.r.forceContextLoss();
     if (rig.r.domElement) { rig.r.domElement.width = 1; rig.r.domElement.height = 1; }
   } catch (e) { /* ignore */ }
 }
@@ -5840,13 +5843,31 @@ const Home = {
   parts: [], raf: 0, played: false, sprites: null,
   show() {
     const m = $('menu');
+    if (IS_MOBILE) {
+      const cv = $('home-sparks');
+      if (cv && (cv.width !== 1280 || cv.height !== 720)) { cv.width = 1280; cv.height = 720; }
+      m.querySelectorAll('.h-ch img').forEach((im) => {
+        if (!im.getAttribute('src') && im.dataset.hsrc) im.src = im.dataset.hsrc;
+      });
+    }
     m.classList.remove('play', 'skip'); void m.offsetWidth;
     m.classList.add('play'); if (this.played) m.classList.add('skip');
     if (!this.played) { const skip = () => { m.classList.add('skip'); m.removeEventListener('pointerdown', skip); }; m.addEventListener('pointerdown', skip); }
     this.played = true;
     this.startFx();
   },
-  hide() { cancelAnimationFrame(this.raf); this.raf = 0; },
+  hide() {
+    cancelAnimationFrame(this.raf); this.raf = 0;
+    if (IS_MOBILE) {
+      const cv = $('home-sparks');
+      if (cv) { cv.width = 1; cv.height = 1; }
+      const m = $('menu');
+      if (m) m.querySelectorAll('.h-ch img').forEach((im) => {
+        const s = im.getAttribute('src');
+        if (s) { im.dataset.hsrc = s; im.removeAttribute('src'); }
+      });
+    }
+  },
   makeSprite(rgb) {
     const c = document.createElement('canvas'); c.width = 32; c.height = 32;
     const gctx = c.getContext('2d');
@@ -5908,12 +5929,22 @@ const Loading = {
   open() {
     const el = $('loading'); this.p = 0; this.set(0, TIPS[(Math.random() * TIPS.length) | 0]);
     el.classList.remove('hidden', 'out');
-    const img = el.querySelector('.ld-img'); img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';
+    const img = el.querySelector('.ld-img');
+    if (img && !img.getAttribute('src')) img.src = 'assets/home/loading.webp';
+    img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';
     this.shown = true;
   },
   close() {
     const el = $('loading'); el.classList.add('out'); this.shown = false;
-    setTimeout(() => { if (!this.shown) el.classList.add('hidden'); }, 720);
+    setTimeout(() => {
+      if (!this.shown) {
+        el.classList.add('hidden');
+        if (IS_MOBILE) {
+          const img = el.querySelector('.ld-img');
+          if (img) img.removeAttribute('src');
+        }
+      }
+    }, 720);
   },
   // show the kingdom while the base loads, then reveal the game
   run(work, ms = 1900) {
@@ -6881,7 +6912,7 @@ function loadWorld(d) {
   ensureWorldInit();
   clearWorld();
   if (IS_MOBILE && typeof LeafTransitionController !== 'undefined') {
-    setTimeout(() => LeafTransitionController.warmUp(), 1200);
+    setTimeout(() => LeafTransitionController.warmUp(), 3500);
   }
   Game.coins = d ? d.coins : START_COINS;
   Game.battle = d ? d.battle : 1;
@@ -6922,6 +6953,7 @@ function loadWorld(d) {
   $('menu').classList.add('hidden');
   ['hud', 'bottombar'].forEach((id) => $(id).classList.remove('hidden'));
   UI.closePanel(); UI.refreshAll();
+  if (IS_MOBILE && _lvThumbRig) { clearTimeout(_lvThumbTimer); disposeRig(_lvThumbRig); _lvThumbRig = null; }
   Platform.syncGameplay();
   Audio.init();
   afterPowerChange();
