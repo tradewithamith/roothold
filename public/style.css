@@ -1172,6 +1172,7 @@ body.grabbing, body.grabbing #game3d {
   .home.play .home-title, .home.play .h-bg { opacity: 1; }
   .home.play .h-veil { opacity: 0; }
   .home.play .ch-queen img { animation: none; }
+  .h-fog.f-far, .h-fog.f-mid { display: none; }
   /* Avoid live WebGL framebuffer copy/blur passes on mobile GPUs while keeping dark frosted colors */
   .res, .heart-box, .wave-box, .power-box, .weather-pill,
   .shop-btn, .battle-btn, .collect-btn, .btn-ghost, .icon-btn,

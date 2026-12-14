@@ -5847,7 +5847,8 @@ const Home = {
     if (IS_MOBILE) {
       m.classList.remove('menu-freed');
       const cv = $('home-sparks');
-      if (cv && (cv.width !== 1280 || cv.height !== 720)) { cv.width = 1280; cv.height = 720; }
+      const tw = 640, th = 360;
+      if (cv && (cv.width !== tw || cv.height !== th)) { cv.width = tw; cv.height = th; }
       m.querySelectorAll('.h-ch img').forEach((im) => {
         if (!im.getAttribute('src') && im.dataset.hsrc) im.src = im.dataset.hsrc;
       });
@@ -5892,6 +5893,8 @@ const Home = {
     const step = (now) => {
       if (Game.mode !== 'menu' || $('menu').classList.contains('hidden')) { this.raf = 0; return; }
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const sc = IS_MOBILE ? 0.5 : 1;
+      cx.setTransform(sc, 0, 0, sc, 0, 0);
       cx.clearRect(0, 0, 1280, 720);
       cx.globalCompositeOperation = 'lighter';
       for (const p of this.parts) {
@@ -7178,12 +7181,17 @@ function ensureWorldInit() {
   UI.init();
   const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); });
   Loading.set(15, 'The colony is waking up...');
-  if (!IS_MOBILE) {
+  if (IS_MOBILE) {
+    const hsp = $('home-sparks');
+    if (hsp) { hsp.width = 1; hsp.height = 1; }
+  } else {
     ensureWorldInit();
     rebuildNest(true); refreshBuildArea(); setupMoundAnts();
     requestAnimationFrame(frame);
   }
-  const homeArt = ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
+  const homeArt = IS_MOBILE
+    ? Array.from($('menu').querySelectorAll('.h-ch img')).map((im) => (im.complete ? Promise.resolve() : new Promise((res) => { im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); setTimeout(res, 2500); })).then(() => Loading.set(Loading.p + 6)))
+    : ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
   const groundReady = loadImage('assets/ground.webp').then((img) => {
     _groundImg = img;
     if (img && (!IS_MOBILE || _worldInited)) buildGround(img);
@@ -7193,7 +7201,7 @@ function ensureWorldInit() {
     Loading.set(Loading.p + 8, 'Painting the kingdom...');
     try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
   } else {
-    Loading.set(Loading.p + 8, 'Painting the kingdom...');
+    Loading.set(Loading.p + 18, 'Painting the kingdom...');
   }
   await Promise.all(homeArt);
   homeArt.length = 0;
