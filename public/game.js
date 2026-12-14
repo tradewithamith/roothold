@@ -5889,9 +5889,11 @@ const Home = {
     if (!this.sprites) this.sprites = { fire: this.makeSprite('255,214,110'), pale: this.makeSprite('255,246,220') };
     const count = IS_MOBILE ? 45 : 70;
     if (!this.parts.length) for (let i = 0; i < count; i++) this.parts.push(this.spawn(true));
-    let last = performance.now();
+    let last = performance.now(), drawAt = 0;
     const step = (now) => {
       if (Game.mode !== 'menu' || $('menu').classList.contains('hidden')) { this.raf = 0; return; }
+      if (IS_MOBILE && (now - drawAt) < 40) { this.raf = requestAnimationFrame(step); return; }
+      drawAt = now;
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const sc = IS_MOBILE ? 0.5 : 1;
       cx.setTransform(sc, 0, 0, sc, 0, 0);
@@ -7025,7 +7027,19 @@ function render() {
   syncVisuals(); renderer.render(scene, camera); drawOverlay();
   if (Game.mode === 'build' && Advisor.isTouring()) Tutorial.reposition();
 }
-let last = performance.now(), acc = 0, hudT = 0, fpsFrames = 0, fpsT = 0;
+let last = performance.now(), acc = 0, hudT = 0, fpsFrames = 0, fpsT = 0, _mobRenderAt = 0, _mobWasDim = false;
+function shouldRenderFrame(now) {
+  if (document.hidden) return false;
+  if (!IS_MOBILE) return true;
+  const dim = !!(Game.paused || (typeof UI !== 'undefined' && UI.anyModal()));
+  if (_mobWasDim && !dim) _mobRenderAt = 0;
+  _mobWasDim = dim;
+  const panning = !!(Game.placing || Math.abs(Cam.tx - Cam.x) > 0.8 || Math.abs(Cam.tz - Cam.z) > 0.8 || Math.abs(Cam.fit * Cam.user - Cam.zoom) > 0.005);
+  const minMs = dim ? 480 : (Game.mode === 'battle' || panning ? 26 : 40);
+  if ((now - _mobRenderAt) < minMs) return false;
+  _mobRenderAt = now;
+  return true;
+}
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!Platform.adBusy) {
@@ -7037,7 +7051,7 @@ function frame(now) {
       acc -= STEP; steps++;
     }
     if (steps >= 12) acc = 0;
-    render();
+    if (shouldRenderFrame(now)) render();
     if (typeof WeatherAudio !== 'undefined') WeatherAudio.update(dt);
     hudT += dt;
     if (hudT > 0.12) { hudT = 0; tickHud(); Platform.syncGameplay(); }
