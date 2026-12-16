@@ -3229,3 +3229,196 @@ html[data-mobile="1"] .battle-btn {
   html[data-mobile="1"] .daily-grid .day-ico { height: 30px; }
   html[data-mobile="1"] #bottombar .battle-btn { min-height: 68px; }
 }
+
+
+/* ---------- Verified selector-level mobile layout correction ---------- */
+/* Keep the seven royal gifts in one ordered weekly row, matching the desktop layout. */
+@media (max-width: 900px) {
+  html[data-mobile="1"] .daily-modal {
+    width: min(900px, calc(100% - 20px));
+    max-width: none;
+    overflow-x: hidden;
+  }
+  html[data-mobile="1"] .daily-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  html[data-mobile="1"] .daily-grid .day {
+    min-width: 0;
+    padding: 7px 3px;
+  }
+  html[data-mobile="1"] .daily-grid .day-n {
+    font-size: clamp(9px, 1.15vw, 12px);
+    white-space: nowrap;
+  }
+  html[data-mobile="1"] .daily-grid .day-ico {
+    width: clamp(25px, 4vw, 38px);
+    height: clamp(26px, 4vw, 38px);
+    margin: 3px auto;
+  }
+  html[data-mobile="1"] .daily-grid .day-ico.chest {
+    width: clamp(32px, 5vw, 48px);
+    height: clamp(28px, 4.5vw, 42px);
+    background-size: auto, contain;
+  }
+  html[data-mobile="1"] .daily-grid .day-amt {
+    font-size: clamp(10px, 1.45vw, 14px);
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  html[data-mobile="1"] .daily-grid .day-name {
+    font-size: clamp(8px, 1.05vw, 10px);
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+
+  /* Two actual .ant-card elements per row; portrait above readable details. */
+  html[data-mobile="1"] #colony .colony-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-flow: row;
+    align-items: start;
+    gap: 10px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    min-width: 0;
+  }
+  html[data-mobile="1"] #colony .colony-grid > .ant-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    width: 100%;
+    gap: 8px;
+    padding: 8px;
+  }
+  html[data-mobile="1"] #colony .ant-card .ant-portrait {
+    flex: none;
+    width: 100%;
+    height: clamp(76px, 15vw, 116px);
+  }
+  html[data-mobile="1"] #colony .ant-card .ant-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 4px;
+  }
+  html[data-mobile="1"] #colony .ant-card .ant-name {
+    font-size: clamp(12px, 1.8vw, 16px);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  html[data-mobile="1"] #colony .ant-card .ant-desc {
+    font-size: clamp(9px, 1.15vw, 11px);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    margin: 1px 0 3px;
+  }
+  html[data-mobile="1"] #colony .ant-card .ant-stats {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 4px;
+    font-size: clamp(9px, 1.1vw, 11px);
+    min-width: 0;
+  }
+  html[data-mobile="1"] #colony .ant-card .btn-primary {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 4px;
+    font-size: clamp(10px, 1.25vw, 12px);
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  /* Give the battle launch control more real width; allow both modes to wrap cleanly. */
+  html[data-mobile="1"] #bottombar .bar-right {
+    max-width: calc(100% - 130px);
+    min-width: 0;
+  }
+  html[data-mobile="1"] #bottombar .battle-launch-col {
+    width: clamp(176px, 25vw, 236px);
+    flex: 0 1 clamp(176px, 25vw, 236px);
+    min-width: 176px;
+    max-width: 100%;
+    gap: 6px;
+  }
+  html[data-mobile="1"] #bottombar .battle-mode-switch {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  html[data-mobile="1"] #bottombar .bms-btn {
+    min-width: 0;
+    padding-inline: 4px;
+    font-size: 13px;
+    line-height: 1.15;
+  }
+  html[data-mobile="1"] #bottombar .battle-btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 78px;
+    padding: 10px 12px;
+    overflow: visible;
+    line-height: 1.15;
+  }
+  html[data-mobile="1"] #bottombar .battle-btn #battle-btn-label {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    font-size: clamp(16px, 2.2vw, 21px);
+    line-height: 1.15;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+    word-break: normal;
+    text-align: center;
+  }
+  html[data-mobile="1"] #bottombar .battle-btn .wave-sub {
+    max-width: 100%;
+    font-size: 12px;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  /* Actual Shop/Colony/Army hub buttons are siblings inside #hub-wrap. */
+  html[data-mobile="1"] #hub-wrap {
+    gap: 14px;
+    padding: 4px;
+  }
+  html[data-mobile="1"] #hub-wrap > .hub-card {
+    margin: 0;
+    min-height: 52px;
+    padding: 8px 11px;
+    gap: 11px;
+  }
+  html[data-mobile="1"] #hub-wrap > .hub-card + .hub-card {
+    margin-top: 2px;
+  }
+}
+@media (max-width: 420px) {
+  html[data-mobile="1"] .daily-grid { gap: 3px; }
+  html[data-mobile="1"] .daily-grid .day { padding-inline: 2px; }
+  html[data-mobile="1"] #colony .colony-grid { gap: 7px; }
+  html[data-mobile="1"] #colony .colony-grid > .ant-card { padding: 6px; }
+  html[data-mobile="1"] #bottombar .battle-launch-col {
+    width: 176px;
+    flex-basis: 176px;
+    min-width: 176px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-mobile="1"] .daily-modal { max-height: calc(var(--lh, 400) * 1px - 16px - var(--safe-top) - var(--safe-bottom)); }
+  html[data-mobile="1"] .daily-head { margin-bottom: 7px; }
+  html[data-mobile="1"] .daily-head img { width: 48px; height: 52px; }
+  html[data-mobile="1"] #bottombar .battle-btn { min-height: 72px; }
+}
