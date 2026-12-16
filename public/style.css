@@ -3053,3 +3053,179 @@ html[data-mobile="1"] .battle-btn {
     min-width: 48px;
   }
 }
+
+
+/* ---------- Mobile follow-up: weekly gifts, colony cards and battle controls ---------- */
+@media (max-width: 900px) {
+  html[data-mobile="1"] .daily-modal {
+    width: min(720px, calc(100% - 20px));
+    max-width: none;
+    max-height: calc(var(--lh, 720) * 1px - 24px - var(--safe-top) - var(--safe-bottom));
+    overflow-y: auto;
+    padding: 14px;
+  }
+  html[data-mobile="1"] .daily-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+  }
+  html[data-mobile="1"] .daily-grid .day {
+    min-width: 0;
+    padding: 7px 4px;
+  }
+  html[data-mobile="1"] .daily-grid .day-ico {
+    width: 36px;
+    height: 38px;
+    margin: 3px auto;
+  }
+  html[data-mobile="1"] .daily-grid .day-ico.chest {
+    width: 48px;
+    height: 42px;
+    background-size: auto, 46px 34px;
+  }
+  html[data-mobile="1"] .daily-grid .day-amt {
+    font-size: 14px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  html[data-mobile="1"] .daily-grid .day-name {
+    font-size: 10px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  html[data-mobile="1"] .daily-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  html[data-mobile="1"] .daily-actions > button {
+    min-width: 0;
+    min-height: 44px;
+    text-align: center;
+  }
+
+  /* Keep two colony ant cards per row; stack each card's contents cleanly. */
+  html[data-mobile="1"] .colony-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 9px;
+    align-items: stretch;
+  }
+  html[data-mobile="1"] .colony-grid .ant-card {
+    min-width: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 9px;
+  }
+  html[data-mobile="1"] .colony-grid .ant-portrait {
+    flex: 0 0 auto;
+    width: 100%;
+    height: clamp(88px, 18vw, 132px);
+  }
+  html[data-mobile="1"] .colony-grid .ant-body {
+    width: 100%;
+    min-width: 0;
+    gap: 4px;
+  }
+  html[data-mobile="1"] .colony-grid .ant-name {
+    font-size: clamp(14px, 2.2vw, 18px);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  html[data-mobile="1"] .colony-grid .ant-desc {
+    font-size: 11px;
+    line-height: 1.25;
+    margin: 2px 0 4px;
+  }
+  html[data-mobile="1"] .colony-grid .ant-stats {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 5px;
+    font-size: 11px;
+    margin-bottom: 4px;
+  }
+  html[data-mobile="1"] .colony-grid .ant-body .btn-primary {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 5px;
+    font-size: 12px;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  /* Larger, safely contained battle controls in both Protect and War modes. */
+  html[data-mobile="1"] #bottombar .battle-launch-col {
+    width: clamp(158px, 22vw, 216px);
+    flex: 0 1 clamp(158px, 22vw, 216px);
+    min-width: 158px;
+    max-width: 100%;
+  }
+  html[data-mobile="1"] #bottombar .battle-btn {
+    min-height: 76px;
+    padding: 9px 10px;
+    font-size: clamp(18px, 2.5vw, 22px);
+    line-height: 1.12;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    text-align: center;
+  }
+  html[data-mobile="1"] #bottombar .battle-btn #battle-btn-label {
+    width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    text-align: center;
+  }
+  html[data-mobile="1"] #bottombar .battle-btn .wave-sub {
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  html[data-mobile="1"] #bottombar .bms-btn {
+    min-height: 38px;
+    padding: 6px 8px;
+    font-size: 13px;
+    white-space: nowrap;
+    word-break: keep-all;
+    text-align: center;
+  }
+
+  /* Add breathing room between the upper-right menu/shop controls. */
+  html[data-mobile="1"] #hub-wrap {
+    gap: 10px;
+    padding: 2px;
+  }
+  html[data-mobile="1"] #hub-wrap .hub-card {
+    min-height: 48px;
+    padding: 7px 10px;
+    gap: 10px;
+  }
+}
+@media (max-width: 420px) {
+  html[data-mobile="1"] .daily-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  html[data-mobile="1"] .daily-grid .day-n { font-size: 10px; }
+  html[data-mobile="1"] .colony-grid .ant-card { padding: 7px; }
+  html[data-mobile="1"] #bottombar .battle-launch-col {
+    min-width: 148px;
+    flex-basis: 148px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-mobile="1"] .daily-modal {
+    max-height: calc(var(--lh, 400) * 1px - 16px - var(--safe-top) - var(--safe-bottom));
+  }
+  html[data-mobile="1"] .daily-head { margin-bottom: 8px; }
+  html[data-mobile="1"] .daily-head img { width: 54px; height: 58px; }
+  html[data-mobile="1"] .daily-grid .day-ico { height: 30px; }
+  html[data-mobile="1"] #bottombar .battle-btn { min-height: 68px; }
+}
