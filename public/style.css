@@ -2486,3 +2486,47 @@ html[data-mobile="1"] #menu.home .h-bg {
 @media (max-height: 600px) and (orientation: landscape) {
   #hub-wrap { max-height: calc(var(--lh, 550) * 1px - 184px); }
 }
+
+
+/* ---------- Mobile HUD readability: compensate for the 1280x720 stage fit ---------- */
+/* The game stage is scaled to fit the phone. These sizes grow in virtual pixels so
+   the listed controls retain comfortable physical sizes on narrow landscape screens. */
+html[data-mobile="1"] #hub-wrap {
+  width: var(--mobile-hub-width, 154px);
+  gap: var(--mobile-hub-gap, 5px);
+}
+html[data-mobile="1"] .hub-card {
+  min-height: var(--mobile-hub-card-height, 44px);
+  padding: var(--mobile-hub-pad-v, 5px) var(--mobile-hub-pad-h, 8px);
+  gap: var(--mobile-hub-pad-h, 8px);
+}
+html[data-mobile="1"] .hub-ico {
+  width: var(--mobile-hub-icon-size, 30px);
+  height: var(--mobile-hub-icon-size, 30px);
+}
+html[data-mobile="1"] .hub-ico svg {
+  width: calc(var(--mobile-hub-icon-size, 30px) * 0.6);
+  height: calc(var(--mobile-hub-icon-size, 30px) * 0.6);
+}
+html[data-mobile="1"] .hub-copy b {
+  font-size: var(--mobile-hub-title-size, 13px);
+}
+html[data-mobile="1"] .hub-copy small {
+  font-size: var(--mobile-hub-sub-size, 10px);
+}
+html[data-mobile="1"] .battle-launch-col {
+  width: var(--mobile-battle-width, 150px);
+  gap: var(--mobile-battle-gap, 6px);
+  flex: 0 0 var(--mobile-battle-width, 150px);
+}
+html[data-mobile="1"] .bms-btn {
+  min-height: var(--mobile-bms-height, 33px);
+  font-size: var(--mobile-bms-font, 12px);
+}
+html[data-mobile="1"] .battle-btn {
+  min-height: var(--mobile-battle-height, 58px);
+  font-size: var(--mobile-battle-font, 20px);
+}
+html[data-mobile="1"] .battle-btn .wave-sub {
+  font-size: var(--mobile-battle-sub-font, 12px);
+}
