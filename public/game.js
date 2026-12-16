@@ -1728,29 +1728,37 @@ const octx = overlay.getContext('2d');
 const stage = $('stage');
 let DPR = 1, SCALE = 1;
 
-const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: isMobile ? false : !IS_MOBILE, stencil: false, powerPreference: (IS_MOBILE || isMobile) ? 'default' : 'high-performance' });
-let webglLost = false;
-canvas3d.addEventListener('webglcontextlost', (e) => {
-  e.preventDefault();
-  webglLost = true;
-  if (typeof resetPointerState === 'function') resetPointerState();
-  if (typeof Game !== 'undefined' && (Game.mode === 'battle' || Game.mode === 'pvp') && !Game.paused) {
-    Game.paused = true;
-    if (typeof Platform !== 'undefined') Platform.syncGameplay();
-  }
-}, false);
-canvas3d.addEventListener('webglcontextrestored', () => {
-  webglLost = false;
-  if (typeof Game !== 'undefined') Game.wallsDirty = true;
-  if (sun && sun.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  resize();
-  if (typeof render === 'function') render();
-}, false);
-renderer.shadowMap.enabled = !isMobile && !(IS_IOS && IS_CRAZY);
-renderer.shadowMap.type = IS_MOBILE ? T3.PCFShadowMap : T3.PCFSoftShadowMap;
-renderer.toneMapping = T3.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
-renderer.outputColorSpace = T3.SRGBColorSpace;
+let renderer = null, webglLost = false;
+// Mobile Safari/WKWebView can terminate the page when a WebGL context is
+// allocated during the loading screen. Keep the painted menu 2D-only and
+// create the full-quality game renderer when the player starts a kingdom.
+function initRenderer() {
+  if (renderer) return renderer;
+  renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: isMobile ? false : !IS_MOBILE, stencil: false, powerPreference: (IS_MOBILE || isMobile) ? 'default' : 'high-performance' });
+  canvas3d.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    webglLost = true;
+    if (typeof resetPointerState === 'function') resetPointerState();
+    if (typeof Game !== 'undefined' && (Game.mode === 'battle' || Game.mode === 'pvp') && !Game.paused) {
+      Game.paused = true;
+      if (typeof Platform !== 'undefined') Platform.syncGameplay();
+    }
+  }, false);
+  canvas3d.addEventListener('webglcontextrestored', () => {
+    webglLost = false;
+    if (typeof Game !== 'undefined') Game.wallsDirty = true;
+    if (sun && sun.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    resize();
+    if (typeof render === 'function') render();
+  }, false);
+  renderer.shadowMap.enabled = !isMobile && !(IS_IOS && IS_CRAZY);
+  renderer.shadowMap.type = IS_MOBILE ? T3.PCFShadowMap : T3.PCFSoftShadowMap;
+  renderer.toneMapping = T3.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  renderer.outputColorSpace = T3.SRGBColorSpace;
+  return renderer;
+}
+if (!IS_MOBILE) initRenderer();
 
 const scene = new T3.Scene();
 scene.background = new T3.Color(0x150e08);
@@ -1811,8 +1819,10 @@ function resize() {
     DPR = rawDpr;
   }
   const overlayDpr = isMobile ? 1.05 : IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
-  renderer.setPixelRatio(isMobile ? 1.2 : DPR);
-  renderer.setSize(VIEW_W, VIEW_H, false);
+  if (renderer) {
+    renderer.setPixelRatio(isMobile ? 1.2 : DPR);
+    renderer.setSize(VIEW_W, VIEW_H, false);
+  }
   overlay.width = Math.round(VIEW_W * overlayDpr); overlay.height = Math.round(VIEW_H * overlayDpr);
   if (typeof Game !== 'undefined' && Game.nest) { Cam.fit = fitZoomFor(Game.nest.level); clampPan(); }
   if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isBusy && LeafTransitionController.isBusy()) {
@@ -8502,6 +8512,10 @@ function handleViewportChange() {
 let _worldInited = false, _groundImg = null;
 async function ensureWorldInit() {
   if (_worldInited) return;
+  initRenderer();
+  resize();
+  // Defer the large ground texture decode on mobile until gameplay is requested.
+  if (IS_MOBILE && !_groundImg) _groundImg = await loadImage('assets/ground.webp');
   _worldInited = true;
   buildGround(_groundImg || null);
   await _yieldStartup();
@@ -8509,6 +8523,10 @@ async function ensureWorldInit() {
   await _yieldStartup();
   WallRender.init();
   applyQualitySetting();
+  if (IS_MOBILE) {
+    last = performance.now();
+    requestAnimationFrame(frame);
+  }
 }
 (async function boot() {
   loadSettings();
@@ -8536,9 +8554,9 @@ async function ensureWorldInit() {
   const homeArt = IS_MOBILE
     ? Array.from($('menu').querySelectorAll('.h-ch img')).map((im) => (im.complete ? Promise.resolve() : new Promise((res) => { im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); setTimeout(res, 2500); })).then(() => Loading.set(Loading.p + 6)))
     : ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
-  const groundReady = loadImage('assets/ground.webp').then((img) => {
+  const groundReady = IS_MOBILE ? Promise.resolve(null) : loadImage('assets/ground.webp').then((img) => {
     _groundImg = img;
-    if (img && (!IS_MOBILE || _worldInited)) buildGround(img);
+    if (img && _worldInited) buildGround(img);
   });
   if (!IS_MOBILE) {
     await groundReady;
@@ -8556,10 +8574,7 @@ async function ensureWorldInit() {
   if (location.search.includes('debug')) $('debug').classList.remove('hidden');
   await sdkReady;
   Platform.loadingStop();
-  if (IS_MOBILE) {
-    last = performance.now();
-    requestAnimationFrame(frame);
-  }
+  // The mobile frame loop starts after ensureWorldInit creates the renderer.
   // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
   if (!IS_MOBILE) Audio.init();
   _booting = false;
