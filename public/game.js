@@ -261,6 +261,259 @@ const ENEMY = {
   tyrant: { name: 'Centipede Tyrant', hp: 4200, speed: 58, dmg: 120, hitRate: 1.1, target: 'nest', coin: 80, size: 54, scale: 2.4, boss: true },
 };
 const RAID_WEIGHTS = { beetle: 5, spider: 3, termite: 1.8, wasp: 2, weevil: 1.3, bombardier: 1.4, mantis: 1.2, centipede: 1.2, dragonfly: 1.3, scorpion: 0.8, pillbug: 1, rhino: 0.5, locust: 2.2 };
+
+/* ---- War Army: Coin-Recruited & Upgradable PvP Squad (Isolated from Home Colony) ---- */
+const SPECIES_PORTRAITS = {
+  beetle: 'assets/home/beetle.webp',
+  spider: 'assets/home/spider.webp',
+  termite: 'assets/creatures/termite.webp',
+  wasp: 'assets/creatures/wasp.webp',
+  weevil: 'assets/creatures/weevil.webp',
+  bombardier: 'assets/creatures/bombardier.webp',
+  mantis: 'assets/home/mantis.webp',
+  centipede: 'assets/creatures/centipede.webp',
+  dragonfly: 'assets/creatures/dragonfly.webp',
+  scorpion: 'assets/creatures/scorpion.webp',
+  pillbug: 'assets/creatures/pillbug.webp',
+  rhino: 'assets/creatures/rhino.webp',
+  locust: 'assets/creatures/locust.webp',
+  stag: 'assets/creatures/stag.webp',
+  hornet: 'assets/creatures/hornet.webp',
+  tyrant: 'assets/creatures/tyrant.webp',
+};
+
+const TroopCapCfg = {
+  warArmyCap(L, r = 0) {
+    return Math.min(40, 6 + Math.floor(Math.max(0, (L || 1) - 1) * 0.45) + (r || 0));
+  },
+  pveMaxArmySlots(L, ants = {}, buildings = []) {
+    const solLv = ants.soldier || 0;
+    let total = solLv > 0 ? AntCfg.soldierCount(solLv) : 0;
+    for (const b of buildings) {
+      if (b && b.type === 'barracks') total += BUILD.barracks.count + Math.floor(((b.level || 1) - 1) / 3);
+    }
+    if ((ants.leader || 0) > 0) total += 1;
+    if ((ants.queen || 0) > 0) total += 1;
+    return Math.max(total, L >= 3 ? 2 : 0);
+  },
+  snapshot(L = 1, royal = 0, ants = {}, buildings = []) {
+    const nl = clamp(Number(L) || 1, 1, MAX_NEST);
+    const isMaxNest = nl >= MAX_NEST;
+    const nextNestLevel = isMaxNest ? MAX_NEST : nl + 1;
+    const nextRoyalRank = (royal || 0) + 1;
+    const warCap = this.warArmyCap(nl, royal || 0);
+    const nextWarCap = isMaxNest ? this.warArmyCap(MAX_NEST, nextRoyalRank) : this.warArmyCap(nextNestLevel, royal || 0);
+    const pveMax = this.pveMaxArmySlots(nl, ants || {}, buildings || []);
+    const pveCur = pveMax;
+    const cost = isMaxNest ? RoyalCfg.cost(royal || 0) : NestCfg.cost(nl);
+    return { nestLevel: nl, nextNestLevel, isMaxNest, royalRank: royal || 0, nextRoyalRank, cost, warCap, nextWarCap, warGain: nextWarCap - warCap, pveCur, pveMax };
+  },
+};
+
+const CreatureUnlockCfg = {
+  order: ['beetle', 'spider', 'wasp', 'weevil', 'bombardier', 'mantis', 'dragonfly', 'scorpion'],
+  species: {
+    beetle:     { nestReq: 1,  slotCost: 1, role: 'Vanguard Striker', recruitCost: 120,  upgradeBase: 180 },
+    spider:     { nestReq: 2,  slotCost: 1, role: 'Fast Skirmisher',  recruitCost: 180,  upgradeBase: 260 },
+    wasp:       { nestReq: 4,  slotCost: 1, role: 'Sky Striker',      recruitCost: 240,  upgradeBase: 340 },
+    weevil:     { nestReq: 6,  slotCost: 2, role: 'Armored Tank',     recruitCost: 420,  upgradeBase: 580 },
+    bombardier: { nestReq: 9,  slotCost: 2, role: 'Siege Spitter',    recruitCost: 560,  upgradeBase: 760 },
+    mantis:     { nestReq: 12, slotCost: 2, role: 'Blade Duelist',    recruitCost: 720,  upgradeBase: 980 },
+    dragonfly:  { nestReq: 15, slotCost: 2, role: 'Storm Flyer',      recruitCost: 920,  upgradeBase: 1250 },
+    scorpion:   { nestReq: 20, slotCost: 3, role: 'Nest Breaker',     recruitCost: 1350, upgradeBase: 1800 },
+  },
+  isEligible(k) { return !!this.species[k]; },
+  portraitOf(k) { return SPECIES_PORTRAITS[k] || ''; },
+  status(k, g = typeof Game !== 'undefined' ? Game : null) {
+    const cfg = this.species[k], def = ENEMY[k];
+    if (!cfg || !def) return null;
+    const nl = g && g.nest ? (g.nest.level || 1) : 1;
+    return { key: k, cfg, def, nestReq: cfg.nestReq, unlocked: nl >= cfg.nestReq };
+  },
+};
+
+const DualArmyCfg = {
+  maxUnitLevel: 10,
+  dismissRefundRate: 0.5,
+};
+
+const DualArmy = {
+  ensureState(g = typeof Game !== 'undefined' ? Game : null) {
+    if (!g) return { pvpTroops: {}, unitLevels: {}, formation: 'wedge' };
+    if (!g.army || typeof g.army !== 'object') g.army = { pvpTroops: {}, unitLevels: {}, formation: 'wedge' };
+    if (!g.army.pvpTroops || typeof g.army.pvpTroops !== 'object') g.army.pvpTroops = {};
+    if (!g.army.unitLevels || typeof g.army.unitLevels !== 'object') g.army.unitLevels = {};
+    for (const k of CreatureUnlockCfg.order) {
+      g.army.pvpTroops[k] = Math.max(0, Math.floor(Number(g.army.pvpTroops[k]) || 0));
+      g.army.unitLevels[k] = clamp(Math.floor(Number(g.army.unitLevels[k]) || 1), 1, DualArmyCfg.maxUnitLevel);
+    }
+    return g.army;
+  },
+  isSpeciesUnlocked(k, g = typeof Game !== 'undefined' ? Game : null) {
+    const cfg = CreatureUnlockCfg.species[k];
+    if (!cfg) return false;
+    const nl = g && g.nest ? (g.nest.level || 1) : 1;
+    return nl >= cfg.nestReq;
+  },
+  unitCfg(k) {
+    const cfg = CreatureUnlockCfg.species[k], def = ENEMY[k];
+    if (!cfg || !def) return null;
+    return Object.assign({}, cfg, { key: k, name: def.name });
+  },
+  slotCost(k) {
+    const cfg = CreatureUnlockCfg.species[k];
+    return cfg ? cfg.slotCost : 1;
+  },
+  unitLevel(k, g = typeof Game !== 'undefined' ? Game : null) {
+    const a = this.ensureState(g);
+    return clamp(Math.floor(Number(a.unitLevels[k]) || 1), 1, DualArmyCfg.maxUnitLevel);
+  },
+  unitUpgradeCost(k, curLv = 1) {
+    const cfg = CreatureUnlockCfg.species[k];
+    if (!cfg) return 999999;
+    return Math.round((cfg.upgradeBase * Math.pow(1.45, Math.max(0, curLv - 1))) / 10) * 10;
+  },
+  unitStats(k, lvOverride = null, g = typeof Game !== 'undefined' ? Game : null) {
+    const cfg = CreatureUnlockCfg.species[k], def = ENEMY[k];
+    if (!cfg || !def) return null;
+    const ulv = clamp(Math.floor(lvOverride || this.unitLevel(k, g)), 1, DualArmyCfg.maxUnitLevel);
+    const hpMul = Math.pow(1.14, ulv - 1);
+    const dmgMul = Math.pow(1.12, ulv - 1);
+    const hp = Math.round(def.hp * 1.35 * hpMul);
+    const dmg = Math.round((def.dmg || 16) * 1.25 * dmgMul);
+    const power = Math.round(hp * 0.25 + dmg * 4.5 + cfg.slotCost * 35);
+    return {
+      key: k,
+      name: def.name,
+      role: cfg.role,
+      nestReq: cfg.nestReq,
+      slotCost: cfg.slotCost,
+      recruitCost: cfg.recruitCost,
+      unitLevel: ulv,
+      maxUnitLevel: DualArmyCfg.maxUnitLevel,
+      upgradeCost: ulv >= DualArmyCfg.maxUnitLevel ? 0 : this.unitUpgradeCost(k, ulv),
+      hp,
+      dmg,
+      speed: def.speed,
+      power,
+      air: !!def.air,
+      ranged: def.ranged || 0,
+    };
+  },
+  ownedCount(k, g = typeof Game !== 'undefined' ? Game : null) {
+    const a = this.ensureState(g);
+    return Math.max(0, Math.floor(Number(a.pvpTroops[k]) || 0));
+  },
+  ownedSlots(g = typeof Game !== 'undefined' ? Game : null) {
+    const a = this.ensureState(g);
+    let total = 0;
+    for (const k of CreatureUnlockCfg.order) total += (a.pvpTroops[k] || 0) * this.slotCost(k);
+    return total;
+  },
+  totalOwnedUnits(g = typeof Game !== 'undefined' ? Game : null) {
+    const a = this.ensureState(g);
+    let total = 0;
+    for (const k of CreatureUnlockCfg.order) total += (a.pvpTroops[k] || 0);
+    return total;
+  },
+  warPower(_deployOnly = false, g = typeof Game !== 'undefined' ? Game : null) {
+    const a = this.ensureState(g);
+    let p = 0;
+    for (const k of CreatureUnlockCfg.order) {
+      const cnt = a.pvpTroops[k] || 0;
+      if (cnt <= 0) continue;
+      const st = this.unitStats(k, a.unitLevels[k], g);
+      if (st) p += st.power * cnt;
+    }
+    return Math.round(p);
+  },
+  getPvPDeployForce(g = typeof Game !== 'undefined' ? Game : null) {
+    const a = this.ensureState(g);
+    const nl = g && g.nest ? g.nest.level : 1;
+    const ry = g ? (g.royal || 0) : 0;
+    return {
+      troops: Object.assign({}, a.pvpTroops),
+      unitLevels: Object.assign({}, a.unitLevels),
+      usedSlots: this.ownedSlots(g),
+      warCap: TroopCapCfg.warArmyCap(nl, ry),
+      power: this.warPower(true, g),
+    };
+  },
+  recruit(k) {
+    if (Game.mode !== 'build') { UI.toast('Manage War Army between battles', true); return false; }
+    const cfg = CreatureUnlockCfg.species[k], def = ENEMY[k];
+    if (!cfg || !def) return false;
+    if (!this.isSpeciesUnlocked(k, Game)) { UI.toast(`Unlocks at Nest Lv ${cfg.nestReq}`, true); Audio.sfx('deny'); return false; }
+    const a = this.ensureState(Game);
+    const warCap = TroopCapCfg.warArmyCap(Game.nest.level, Game.royal || 0);
+    if (this.ownedSlots(Game) + cfg.slotCost > warCap) {
+      UI.toast(`War Army slots full (${warCap}). Upgrade Nest to expand!`, true);
+      Audio.sfx('deny');
+      return false;
+    }
+    if (!canAfford(cfg.recruitCost)) {
+      UI.toast(`Need ${fmt(cfg.recruitCost)} coins`, true);
+      UI.flashShort();
+      Audio.sfx('deny');
+      return false;
+    }
+    pay(cfg.recruitCost);
+    a.pvpTroops[k] = (a.pvpTroops[k] || 0) + 1;
+    Audio.sfx('collect');
+    UI.toast(`Recruited ${def.name} into War Army`);
+    afterPowerChange();
+    if (typeof UIShell !== 'undefined') UIShell.onArmyChanged();
+    queueSave();
+    if (typeof CloudSync !== 'undefined') CloudSync.queuePublish(1200);
+    return true;
+  },
+  upgradeUnit(k) {
+    if (Game.mode !== 'build') { UI.toast('Upgrade War Army between battles', true); return false; }
+    const cfg = CreatureUnlockCfg.species[k], def = ENEMY[k];
+    if (!cfg || !def) return false;
+    if (!this.isSpeciesUnlocked(k, Game)) { UI.toast(`Unlocks at Nest Lv ${cfg.nestReq}`, true); Audio.sfx('deny'); return false; }
+    const a = this.ensureState(Game);
+    const curLv = a.unitLevels[k] || 1;
+    if (curLv >= DualArmyCfg.maxUnitLevel) { UI.toast(`${def.name} is already Max Level`, true); Audio.sfx('deny'); return false; }
+    const cost = this.unitUpgradeCost(k, curLv);
+    if (!canAfford(cost)) { UI.toast(`Need ${fmt(cost)} coins`, true); UI.flashShort(); Audio.sfx('deny'); return false; }
+    pay(cost);
+    a.unitLevels[k] = curLv + 1;
+    Audio.sfx('upgrade');
+    UI.toast(`${def.name} upgraded to Lv ${a.unitLevels[k]}`);
+    afterPowerChange();
+    if (typeof UIShell !== 'undefined') UIShell.onArmyChanged();
+    queueSave();
+    if (typeof CloudSync !== 'undefined') CloudSync.queuePublish(1200);
+    return true;
+  },
+  dismissTroop(k) {
+    if (Game.mode !== 'build') return false;
+    const cfg = CreatureUnlockCfg.species[k], def = ENEMY[k];
+    if (!cfg || !def) return false;
+    const a = this.ensureState(Game);
+    if ((a.pvpTroops[k] || 0) <= 0) return false;
+    a.pvpTroops[k] -= 1;
+    const refund = Math.round(cfg.recruitCost * DualArmyCfg.dismissRefundRate);
+    gainCoins(refund, NEST.x, NEST.y, 70, true);
+    Audio.sfx('sell');
+    afterPowerChange();
+    if (typeof UIShell !== 'undefined') UIShell.onArmyChanged();
+    queueSave();
+    if (typeof CloudSync !== 'undefined') CloudSync.queuePublish(1200);
+    return true;
+  },
+  applyPvPLosses(losses = {}) {
+    const a = this.ensureState(Game);
+    for (const k of CreatureUnlockCfg.order) {
+      const lost = Math.max(0, Math.floor(Number(losses[k]) || 0));
+      if (lost > 0) a.pvpTroops[k] = Math.max(0, (a.pvpTroops[k] || 0) - lost);
+    }
+    if (typeof UIShell !== 'undefined') UIShell.onArmyChanged();
+    queueSave();
+    if (typeof CloudSync !== 'undefined') CloudSync.queuePublish(800);
+  },
+};
 const BattleCfg = {
   budget: (w) => Math.min(88, 6 + 1.8 * w),
   hpMul: (w) => (1 + 0.085 * (w - 1) + 0.00095 * (w - 1) ** 2) * Math.max(1, (6 + 1.8 * w) / 88) ** 0.65,
@@ -278,6 +531,7 @@ const WORKER_SPEED = 360;
 /* ------------------------------------------------------------------ */
 /* 2. Helpers                                                           */
 /* ------------------------------------------------------------------ */
+const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 const IS_MOBILE = (() => {
   try {
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -296,6 +550,8 @@ const IS_IOS = (() => {
     return false;
   }
 })();
+const _yieldStartup = () => new Promise((r) => setTimeout(r, 10));
+let _booting = true;
 const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
   CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
@@ -1208,8 +1464,9 @@ const Platform = {
     this.call((s) => s.game && s.game.gameplayStop && s.game.gameplayStop());
   },
   syncGameplay() {
+    if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
     const active = typeof Game !== 'undefined' && typeof UI !== 'undefined'
-      && (Game.mode === 'build' || Game.mode === 'battle')
+      && (Game.mode === 'build' || Game.mode === 'battle' || Game.mode === 'pvp')
       && !Game.paused && !this.adBusy && !UI.anyModal();
     if (active) this.gameplayStart();
     else {
@@ -1471,13 +1728,13 @@ const octx = overlay.getContext('2d');
 const stage = $('stage');
 let DPR = 1, SCALE = 1;
 
-const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: !IS_MOBILE, stencil: false, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
+const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: isMobile ? false : !IS_MOBILE, stencil: false, powerPreference: (IS_MOBILE || isMobile) ? 'default' : 'high-performance' });
 let webglLost = false;
 canvas3d.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   webglLost = true;
   if (typeof resetPointerState === 'function') resetPointerState();
-  if (typeof Game !== 'undefined' && Game.mode === 'battle' && !Game.paused) {
+  if (typeof Game !== 'undefined' && (Game.mode === 'battle' || Game.mode === 'pvp') && !Game.paused) {
     Game.paused = true;
     if (typeof Platform !== 'undefined') Platform.syncGameplay();
   }
@@ -1489,7 +1746,7 @@ canvas3d.addEventListener('webglcontextrestored', () => {
   resize();
   if (typeof render === 'function') render();
 }, false);
-renderer.shadowMap.enabled = !(IS_IOS && IS_CRAZY);
+renderer.shadowMap.enabled = !isMobile && !(IS_IOS && IS_CRAZY);
 renderer.shadowMap.type = IS_MOBILE ? T3.PCFShadowMap : T3.PCFSoftShadowMap;
 renderer.toneMapping = T3.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -1508,7 +1765,7 @@ const hemiLight = new T3.HemisphereLight(0xfff0d2, 0x3a2814, 1.05);
 scene.add(hemiLight);
 const sun = new T3.DirectionalLight(0xffe0b0, 2.5);
 sun.position.set(-700, 1200, -540);
-sun.castShadow = !(IS_IOS && IS_CRAZY);
+sun.castShadow = !isMobile && !(IS_IOS && IS_CRAZY);
 sun.shadow.mapSize.set(IS_MOBILE ? 768 : 2048, IS_MOBILE ? 768 : 2048);
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 1.4;
 scene.add(sun); scene.add(sun.target);
@@ -1542,17 +1799,19 @@ function resize() {
   canvas3d.style.width = overlay.style.width = `${VIEW_W}px`; canvas3d.style.height = overlay.style.height = `${VIEW_H}px`;
   stage.style.transform = `translate(${-VIEW_W * SCALE / 2}px, ${-VIEW_H * SCALE / 2}px) scale(${SCALE})`;
   const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H);
-  const maxDpr = IS_MOBILE ? (Quality.level === 2 ? 1.35 : Quality.level === 1 ? 1.15 : 0.95) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
+  const maxDpr = isMobile ? 1.2 : IS_MOBILE ? (Quality.level === 2 ? 1.35 : Quality.level === 1 ? 1.15 : 0.95) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
   const rawDpr = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
-  if (IS_MOBILE) {
+  if (isMobile) {
+    DPR = 1.2;
+  } else if (IS_MOBILE) {
     const px = Math.max(1, VIEW_W * VIEW_H);
     const mobilePxBudget = (IS_IOS && IS_CRAZY) ? 450000 : IS_CRAZY ? 650000 : 850000;
     DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(mobilePxBudget / px)));
   } else {
     DPR = rawDpr;
   }
-  const overlayDpr = IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
-  renderer.setPixelRatio(DPR);
+  const overlayDpr = isMobile ? 1.05 : IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
+  renderer.setPixelRatio(isMobile ? 1.2 : DPR);
   renderer.setSize(VIEW_W, VIEW_H, false);
   overlay.width = Math.round(VIEW_W * overlayDpr); overlay.height = Math.round(VIEW_H * overlayDpr);
   if (typeof Game !== 'undefined' && Game.nest) { Cam.fit = fitZoomFor(Game.nest.level); clampPan(); }
@@ -1560,10 +1819,15 @@ function resize() {
     LeafTransitionController._syncLayout();
   }
   if (typeof UI !== 'undefined') {
-    if (UI.shopEdges && !$('shop').classList.contains('hidden')) requestAnimationFrame(UI.shopEdges);
-    if (UI.colonyEdges && !$('colony').classList.contains('hidden')) requestAnimationFrame(UI.colonyEdges);
-    if (UI.questsEdges && !$('quests').classList.contains('hidden')) requestAnimationFrame(UI.questsEdges);
-    if (UI.skinsEdges && !$('skins').classList.contains('hidden')) requestAnimationFrame(UI.skinsEdges);
+    if (UI.shopEdges && $('shop') && !$('shop').classList.contains('hidden')) requestAnimationFrame(UI.shopEdges);
+    if (UI.colonyEdges && $('colony') && !$('colony').classList.contains('hidden')) requestAnimationFrame(UI.colonyEdges);
+    if (UI.questsEdges && $('quests') && !$('quests').classList.contains('hidden')) requestAnimationFrame(UI.questsEdges);
+    if (UI.skinsEdges && $('skins') && !$('skins').classList.contains('hidden')) requestAnimationFrame(UI.skinsEdges);
+    if (UI.notifEdges && $('notifications') && !$('notifications').classList.contains('hidden')) requestAnimationFrame(UI.notifEdges);
+    if (UI.creaturesEdges && $('creatures') && !$('creatures').classList.contains('hidden')) requestAnimationFrame(UI.creaturesEdges);
+    if (UI.armyBarracksEdges && $('army-hub') && !$('army-hub').classList.contains('hidden')) requestAnimationFrame(UI.armyBarracksEdges);
+    if (UI.pvpRivalsEdges && $('pvp-arena') && !$('pvp-arena').classList.contains('hidden')) requestAnimationFrame(UI.pvpRivalsEdges);
+    if (UI.pvpRaidsEdges && $('pvp-arena') && !$('pvp-arena').classList.contains('hidden')) requestAnimationFrame(UI.pvpRaidsEdges);
   }
 }
 
@@ -1595,26 +1859,98 @@ function clampPan() {
   Cam.tx = clamp(Cam.tx, -lim, lim); Cam.tz = clamp(Cam.tz, -lim + 60, lim + 60);
 }
 
-/* ---------- Ground ---------- */
-let groundMesh = null, gridMesh = null, gridTex = null, borderMesh = null;
+/* ---------- Texture downscaling & Ground ---------- */
+function downscaleImageToTexture(img, { maxSize = 512, srgb = true, wrapS, wrapT, repeatX, repeatY, anisotropy } = {}) {
+  const w0 = img.naturalWidth || img.videoWidth || img.width || 256;
+  const h0 = img.naturalHeight || img.videoHeight || img.height || 256;
+  const scale = Math.min(1, maxSize / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * scale));
+  const h = Math.max(1, Math.round(h0 * scale));
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  cv.getContext('2d').drawImage(img, 0, 0, w, h);
+  const tex = new T3.Texture(cv);
+  tex.generateMipmaps = false;
+  tex.minFilter = T3.LinearFilter;
+  tex.magFilter = T3.LinearFilter;
+  if (wrapS) tex.wrapS = wrapS;
+  if (wrapT) tex.wrapT = wrapT;
+  if (repeatX && repeatY) tex.repeat.set(repeatX, repeatY);
+  if (srgb) tex.colorSpace = T3.SRGBColorSpace;
+  if (anisotropy) tex.anisotropy = anisotropy;
+  tex.needsUpdate = true;
+  if (typeof renderer !== 'undefined' && renderer.initTexture) renderer.initTexture(tex);
+  cv.width = 0; cv.height = 0;
+  return tex;
+}
+if (T3.TextureLoader && !T3.TextureLoader.prototype._rootholdDownscale) {
+  const _origLoadTex = T3.TextureLoader.prototype.load;
+  T3.TextureLoader.prototype._rootholdDownscale = true;
+  T3.TextureLoader.prototype.load = function (url, onLoad, onProgress, onError) {
+    const tex = new T3.Texture();
+    tex.generateMipmaps = false;
+    tex.minFilter = T3.LinearFilter;
+    tex.magFilter = T3.LinearFilter;
+    _origLoadTex.call(this, url, (loaded) => {
+      try {
+        const img = loaded && loaded.image;
+        if (img) {
+          const maxSide = /ground|sky|bg/i.test(String(url)) ? 1024 : 512;
+          const w0 = img.naturalWidth || img.width || 256;
+          const h0 = img.naturalHeight || img.height || 256;
+          const sc = Math.min(1, maxSide / Math.max(w0, h0));
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(w0 * sc));
+          cv.height = Math.max(1, Math.round(h0 * sc));
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          tex.image = cv;
+          tex.generateMipmaps = false;
+          tex.minFilter = T3.LinearFilter;
+          tex.needsUpdate = true;
+          if (typeof renderer !== 'undefined' && renderer.initTexture) renderer.initTexture(tex);
+          cv.width = 0; cv.height = 0;
+          if (loaded.dispose) loaded.dispose();
+        }
+      } catch (e) { /* fallback */ }
+      if (typeof onLoad === 'function') onLoad(tex);
+    }, onProgress, onError);
+    return tex;
+  };
+}
+let groundMesh = null, groundTex = null, groundGeo = null, gridMesh = null, gridGeo = null, gridMat = null, gridTex = null, borderMesh = null;
 const buildEdge = { visible: false };
 function buildGround(img) {
   const size = 6000;
+  if (!groundGeo) groundGeo = new T3.PlaneGeometry(size, size).rotateX(-Math.PI / 2);
   let mat;
   if (img) {
-    const tex = new T3.Texture(img); tex.needsUpdate = true;
-    tex.wrapS = tex.wrapT = T3.MirroredRepeatWrapping;
-    tex.repeat.set(size / 1100, size / 733);
-    tex.colorSpace = T3.SRGBColorSpace;
+    if (groundTex) { groundTex.dispose(); groundTex = null; }
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    tex.anisotropy = IS_MOBILE ? Math.min(2, maxAniso) : maxAniso;
-    mat = new T3.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd8c8b0 });
-  } else mat = new T3.MeshStandardMaterial({ color: 0x4a3420, roughness: 1 });
-  if (groundMesh) { scene.remove(groundMesh); groundMesh.geometry.dispose(); }
-  groundMesh = new T3.Mesh(new T3.PlaneGeometry(size, size).rotateX(-Math.PI / 2), mat);
-  groundMesh.receiveShadow = true;
-  scene.add(groundMesh);
-  // outer shade beyond the playable grid
+    groundTex = downscaleImageToTexture(img, {
+      maxSize: 1024,
+      srgb: true,
+      wrapS: T3.MirroredRepeatWrapping,
+      wrapT: T3.MirroredRepeatWrapping,
+      repeatX: size / 1100,
+      repeatY: size / 733,
+      anisotropy: (IS_MOBILE || isMobile) ? Math.min(2, maxAniso) : maxAniso,
+    });
+    if (groundMesh && groundMesh.material) {
+      groundMesh.material.map = groundTex;
+      groundMesh.material.color.setHex(0xd8c8b0);
+      groundMesh.material.needsUpdate = true;
+      mat = groundMesh.material;
+    } else {
+      mat = new T3.MeshStandardMaterial({ map: groundTex, roughness: 1, color: 0xd8c8b0 });
+    }
+  } else {
+    mat = (groundMesh && groundMesh.material) || new T3.MeshStandardMaterial({ color: 0x4a3420, roughness: 1 });
+  }
+  if (!groundMesh) {
+    groundMesh = new T3.Mesh(groundGeo, mat);
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+  }
   if (!borderMesh) {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
     const g = cv.getContext('2d');
@@ -1622,6 +1958,9 @@ function buildGround(img) {
     rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(8,4,2,0.75)');
     g.fillStyle = rg; g.fillRect(0, 0, 512, 512);
     const t = new T3.CanvasTexture(cv);
+    t.generateMipmaps = false; t.minFilter = T3.LinearFilter;
+    if (renderer.initTexture) renderer.initTexture(t);
+    cv.width = 0; cv.height = 0;
     borderMesh = new T3.Mesh(new T3.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2), new T3.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
     borderMesh.position.y = 0.4; scene.add(borderMesh);
   }
@@ -1632,6 +1971,9 @@ function makeGridTexture() {
   g.fillStyle = 'rgba(190,220,120,0.08)'; g.fillRect(0, 0, 64, 64);
   g.strokeStyle = 'rgba(255,240,200,0.30)'; g.lineWidth = 2; g.strokeRect(1, 1, 62, 62);
   const t = new T3.CanvasTexture(cv); t.wrapS = t.wrapT = T3.RepeatWrapping; t.colorSpace = T3.SRGBColorSpace;
+  t.generateMipmaps = false; t.minFilter = T3.LinearFilter;
+  if (renderer.initTexture) renderer.initTexture(t);
+  cv.width = 0; cv.height = 0;
   return t;
 }
 // The placement grid only appears while you are placing something. The territory edge is the jungle itself.
@@ -1639,9 +1981,13 @@ function refreshBuildArea() {
   const L = Game.nest.level, h = NestCfg.buildHalf(L), size = h * 2 * CS;
   if (!gridTex) gridTex = makeGridTexture();
   gridTex.repeat.set(h * 2, h * 2);
-  if (gridMesh) { scene.remove(gridMesh); gridMesh.geometry.dispose(); }
-  gridMesh = new T3.Mesh(new T3.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new T3.MeshBasicMaterial({ map: gridTex, transparent: true, depthWrite: false, opacity: 0 }));
-  gridMesh.position.y = 0.8; gridMesh.renderOrder = 1; gridMesh.visible = false; scene.add(gridMesh);
+  if (!gridGeo) gridGeo = new T3.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  if (!gridMat) gridMat = new T3.MeshBasicMaterial({ map: gridTex, transparent: true, depthWrite: false, opacity: 0 });
+  if (!gridMesh) {
+    gridMesh = new T3.Mesh(gridGeo, gridMat);
+    gridMesh.position.y = 0.8; gridMesh.renderOrder = 1; gridMesh.visible = false; scene.add(gridMesh);
+  }
+  gridMesh.scale.set(size, 1, size);
   Jungle.setHalf(h, false);
   Cam.fit = fitZoomFor(L);
 }
@@ -1741,8 +2087,9 @@ const Jungle = {
       this.group.add(im); this.mesh[k] = im;
     }
     // jungle floor: dark moss everywhere outside the cleared territory
-    this.floorCv = document.createElement('canvas'); this.floorCv.width = this.floorCv.height = IS_MOBILE ? 256 : 512;
+    this.floorCv = document.createElement('canvas'); this.floorCv.width = this.floorCv.height = (IS_MOBILE || isMobile) ? 256 : 512;
     this.floorTex = new T3.CanvasTexture(this.floorCv); this.floorTex.colorSpace = T3.SRGBColorSpace;
+    this.floorTex.generateMipmaps = false; this.floorTex.minFilter = T3.LinearFilter;
     const fs = EXT * 2 * CS + 400;
     this.floor = new T3.Mesh(new T3.PlaneGeometry(fs, fs).rotateX(-Math.PI / 2), new T3.MeshBasicMaterial({ map: this.floorTex, transparent: true, depthWrite: false }));
     this.floor.position.y = 0.5; this.floor.renderOrder = 0; scene.add(this.floor);
@@ -1804,13 +2151,14 @@ const Jungle = {
     this.clearing = null;
     if (instant) { for (const p of this.falling) { p.state = 2; this.writeProp(p, 0, 0); } this.falling = []; this.flush(); this.drawFloor(c.newH); }
   },
-  _m: new T3.Matrix4(), _r: new T3.Matrix4(), _t: new T3.Matrix4(), _q: new T3.Quaternion(), _ax: new T3.Vector3(),
+  _m: new T3.Matrix4(), _r: new T3.Matrix4(), _t: new T3.Matrix4(), _q: new T3.Quaternion(), _ax: new T3.Vector3(), _zeroPos: new T3.Vector3(0, 0, 0), _sTmp: new T3.Vector3(1, 1, 1),
   writeProp(pr, scale, tilt) {
     const bx = pr.x - W / 2, bz = pr.y - H / 2;
     this._ax.set(Math.cos(pr.ax), 0, Math.sin(pr.ax));
     this._q.setFromAxisAngle(this._ax, tilt);
     // pivot = T(b) * R * S * T(-b)
-    this._r.compose(new T3.Vector3(0, 0, 0), this._q, new T3.Vector3(scale, scale, scale));
+    this._sTmp.set(scale, scale, scale);
+    this._r.compose(this._zeroPos, this._q, this._sTmp);
     this._t.makeTranslation(bx, 0, bz).multiply(this._r).multiply(this._m.makeTranslation(-bx, 0, -bz));
     for (const pt of pr.parts) { this._m.multiplyMatrices(this._t, pt.m); this.mesh[pt.kind].setMatrixAt(pt.i, this._m); this.mesh[pt.kind].userData.dirty = true; }
   },
@@ -1934,11 +2282,13 @@ function allocBeam() {
   m.visible = false; scene.add(m);
   const slot = { m, busy: true }; if (BEAM_POOL.length < 32) BEAM_POOL.push(slot); return slot;
 }
+const _beamPa = new T3.Vector3(), _beamPb = new T3.Vector3();
 function addBeam(a, b, color, life, width = 2.4) {
   const slot = allocBeam(), m = slot.m;
   m.material.color.setHex(color); m.material.opacity = 0.95;
-  const pa = V(a.x, a.y, a.h), pb = V(b.x, b.y, b.h);
-  m.position.copy(pa); m.lookAt(pb); m.scale.set(width, width, pa.distanceTo(pb));
+  _beamPa.set(a.x - W / 2, a.h, a.y - H / 2);
+  _beamPb.set(b.x - W / 2, b.h, b.y - H / 2);
+  m.position.copy(_beamPa); m.lookAt(_beamPb); m.scale.set(width, width, _beamPa.distanceTo(_beamPb));
   beams.push({ slot, m, life, max: life, w: width });
 }
 function updateBeams(dt) {
@@ -1991,6 +2341,10 @@ const Game = {
   questsClaimed: {}, achClaimed: {}, storyClaimed: {}, storySeen: {},
   weekly: { week: '', bestPower: 0, wins: 0, bosses: 0 },
   daily: null,
+  selectedBattleMode: 'colony',
+  profile: { level: 1, xp: 0, name: 'Sovereign' },
+  army: { pvpTroops: {}, unitLevels: {}, formation: 'wedge' },
+  pvp: { rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] },
 };
 function makeNest(level = 1) {
   const hp = NestCfg.hp(level);
@@ -2086,6 +2440,10 @@ const BuildFX = {
     this._pitMat = new T3.MeshStandardMaterial({ color: 0x4c3622, roughness: 0.95 });
     this._stakeMat = new T3.MeshStandardMaterial({ color: 0x7d552c, roughness: 0.85 });
     this._railMat = new T3.MeshStandardMaterial({ color: 0x9c7244, roughness: 0.8 });
+    this._ringMatBuild = new T3.MeshBasicMaterial({ color: 0x9ccc55, transparent: true, opacity: 0.5, depthWrite: false, side: T3.DoubleSide });
+    this._ringMatUpgrade = new T3.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.58, depthWrite: false, side: T3.DoubleSide });
+    this._ringMatBuild._shared = true;
+    this._ringMatUpgrade._shared = true;
   },
   attach(b) {
     this.clear(b);
@@ -2107,7 +2465,7 @@ const BuildFX = {
       const rl = new T3.Mesh(this._railGeo, this._railMat);
       rl.position.set(rx, 8, rz); rl.rotation.y = ry; rl.scale.set(span, 0.01, 1); g.add(rl); rails.push(rl);
     }
-    const ringMat = new T3.MeshBasicMaterial({ color: b.state === 'upgrade' ? 0xffd36a : 0x9ccc55, transparent: true, opacity: 0.55, depthWrite: false, side: T3.DoubleSide });
+    const ringMat = b.state === 'upgrade' ? this._ringMatUpgrade : this._ringMatBuild;
     const ring = new T3.Mesh(this._ringGeo, ringMat);
     ring.position.y = 1.6; ring.scale.setScalar(r * 1.05); g.add(ring);
     place(g, b.x, b.y);
@@ -2131,32 +2489,31 @@ const BuildFX = {
     }
     const pulse = 0.94 + 0.08 * Math.sin(t * 7 + b.id);
     fx.ring.scale.setScalar(fx.r * (0.85 + 0.35 * k) * pulse);
-    fx.ringMat.opacity = (b.state === 'upgrade' ? 0.62 : 0.48) * (1 - 0.25 * k);
   },
   clear(b) {
     if (!b || !b.siteFx) return;
     scene.remove(b.siteFx.g);
-    if (b.siteFx.ringMat) b.siteFx.ringMat.dispose();
     b.siteFx = null;
   },
 };
+const _safeDisposeMat = (m) => { if (m && m.dispose && !m._shared && !(m.userData && m.userData._shared)) m.dispose(); };
 function disposeObj(obj) {
   if (!obj) return;
   scene.remove(obj);
   const ud = obj.userData;
   if (!ud) return;
-  if (ud.mats) { ud.mats.forEach((m) => m && m.dispose && m.dispose()); ud.mats = null; }
-  if (ud.glowMat && ud.baseEI !== undefined && ud.glowMat.dispose) { ud.glowMat.dispose(); ud.glowMat = null; }
-  if (ud.nightPools) { ud.nightPools.forEach((p) => p.mat && p.mat.dispose && p.mat.dispose()); ud.nightPools = null; }
-  if (ud.nightHalos) { ud.nightHalos.forEach((h) => h.mat && h.mat.dispose && h.mat.dispose()); ud.nightHalos = null; }
-  if (ud.lampBulbMat && ud.lampBulbMat.dispose) ud.lampBulbMat.dispose();
-  if (ud.lampHaloMat && ud.lampHaloMat.dispose) ud.lampHaloMat.dispose();
-  if (ud.lampDiscMat && ud.lampDiscMat.dispose) ud.lampDiscMat.dispose();
+  if (ud.mats) { ud.mats.forEach(_safeDisposeMat); ud.mats = null; }
+  if (ud.glowMat && ud.baseEI !== undefined) { _safeDisposeMat(ud.glowMat); ud.glowMat = null; }
+  if (ud.nightPools) { ud.nightPools.forEach((p) => _safeDisposeMat(p.mat)); ud.nightPools = null; }
+  if (ud.nightHalos) { ud.nightHalos.forEach((h) => _safeDisposeMat(h.mat)); ud.nightHalos = null; }
+  _safeDisposeMat(ud.lampBulbMat);
+  _safeDisposeMat(ud.lampHaloMat);
+  _safeDisposeMat(ud.lampDiscMat);
   if (ud.lampLights) {
     ud.lampLights.forEach((l) => {
-      l.bulbMat && l.bulbMat.dispose && l.bulbMat.dispose();
-      l.haloMat && l.haloMat.dispose && l.haloMat.dispose();
-      l.discMat && l.discMat.dispose && l.discMat.dispose();
+      _safeDisposeMat(l.bulbMat);
+      _safeDisposeMat(l.haloMat);
+      _safeDisposeMat(l.discMat);
     });
     ud.lampLights = null;
   }
@@ -2257,13 +2614,14 @@ const WallRender = {
     }
   },
   post(t) { return 26 + t * 1.6; },
+  _wM: new T3.Matrix4(), _wQ: new T3.Quaternion(), _wE: new T3.Euler(), _wP: new T3.Vector3(), _wS: new T3.Vector3(),
   rebuild() {
     while (this.group.children.length) { const c = this.group.children.pop(); c.dispose && c.dispose(); }
     const walls = Game.buildings.filter((b) => b.type === 'wall' && !b.dead);
     const by = {};
     for (const w of walls) (by[w.level] = by[w.level] || []).push(w);
     const at = (gx, gy) => { const s = inGrid(gx, gy) ? occ[idx(gx, gy)] : null; return s && s.type === 'wall' ? s : null; };
-    const m = new T3.Matrix4(), q = new T3.Quaternion(), e = new T3.Euler(), p = new T3.Vector3(), s = new T3.Vector3();
+    const m = this._wM, q = this._wQ, e = this._wE, p = this._wP, s = this._wS;
     for (const tier in by) {
       const list = by[tier], t = Number(tier), T = WALL_TIERS[t - 1];
       const ph = this.post(t);
@@ -2272,7 +2630,7 @@ const WallRender = {
       const links = [], spikes = [], plinths = [], caps = [], crests = [];
       list.forEach((w, i) => {
         e.set(0, (w.id * 1.7) % 6.28 * (T.geo === 'box' ? 0 : 1), 0); q.setFromEuler(e);
-        p.copy(V(w.x, w.y)); s.set(pw, ph, pw);
+        p.set(w.x - W / 2, 0, w.y - H / 2); s.set(pw, ph, pw);
         m.compose(p, q, s); posts.setMatrixAt(i, m);
         if (t >= 3) plinths.push([w.x, w.y, pw + 7, 4 + t * 0.35]);
         if (t >= 5) caps.push([w.x, w.y, pw + 4.5, ph - 1]);
@@ -2284,35 +2642,35 @@ const WallRender = {
           for (const [ox, oz] of [[-7, -7], [7, -7], [7, 7], [-7, 7]]) spikes.push([w.x + ox, w.y + oz, ph + 2]);
         }
       });
-      posts.castShadow = true; posts.receiveShadow = true; this.group.add(posts);
+      posts.castShadow = !isMobile; posts.receiveShadow = true; this.group.add(posts);
       if (plinths.length) {
         const pm = new T3.InstancedMesh(this.geos.plinth, this.dark[t - 1], plinths.length);
-        plinths.forEach(([x, y, w2, h2], i) => { q.identity(); p.copy(V(x, y, 0)); s.set(w2, h2, w2); m.compose(p, q, s); pm.setMatrixAt(i, m); });
+        plinths.forEach(([x, y, w2, h2], i) => { q.identity(); p.set(x - W / 2, 0, y - H / 2); s.set(w2, h2, w2); m.compose(p, q, s); pm.setMatrixAt(i, m); });
         pm.receiveShadow = true; this.group.add(pm);
       }
       if (caps.length) {
         const cm = new T3.InstancedMesh(this.geos.cap, this.dark[t - 1], caps.length);
-        caps.forEach(([x, y, w2, y2], i) => { q.identity(); p.copy(V(x, y, y2)); s.set(w2, 4.5, w2); m.compose(p, q, s); cm.setMatrixAt(i, m); });
-        cm.castShadow = true; cm.receiveShadow = true; this.group.add(cm);
+        caps.forEach(([x, y, w2, y2], i) => { q.identity(); p.set(x - W / 2, y2, y - H / 2); s.set(w2, 4.5, w2); m.compose(p, q, s); cm.setMatrixAt(i, m); });
+        cm.castShadow = !isMobile; cm.receiveShadow = true; this.group.add(cm);
       }
       if (links.length) {
         const lm = new T3.InstancedMesh(this.geos.link, this.dark[t - 1], links.length);
         const thick = t >= 6 ? 15 : 12;
         links.forEach(([x, y, len, lt, dir], i) => {
-          q.identity(); p.copy(V(x, y, 0)); const lh = this.post(lt) * (lt >= 6 ? 0.80 : 0.72);
+          q.identity(); p.set(x - W / 2, 0, y - H / 2); const lh = this.post(lt) * (lt >= 6 ? 0.80 : 0.72);
           s.set(dir ? thick : len, lh, dir ? len : thick); m.compose(p, q, s); lm.setMatrixAt(i, m);
         });
-        lm.castShadow = true; lm.receiveShadow = true; this.group.add(lm);
+        lm.castShadow = !isMobile; lm.receiveShadow = true; this.group.add(lm);
       }
       if (spikes.length) {
         const sm = new T3.InstancedMesh(this.geos.spike, this.mats[t - 1], spikes.length);
-        spikes.forEach(([x, y, y2], i) => { q.identity(); p.copy(V(x, y, y2)); s.set(4.5, 9 + (t - 7) * 1.2, 4.5); m.compose(p, q, s); sm.setMatrixAt(i, m); });
-        sm.castShadow = true; this.group.add(sm);
+        spikes.forEach(([x, y, y2], i) => { q.identity(); p.set(x - W / 2, y2, y - H / 2); s.set(4.5, 9 + (t - 7) * 1.2, 4.5); m.compose(p, q, s); sm.setMatrixAt(i, m); });
+        sm.castShadow = !isMobile; this.group.add(sm);
       }
       if (crests.length) {
         const crm = new T3.InstancedMesh(this.geos.crest, this.mats[t - 1], crests.length);
-        crests.forEach(([x, y, y2], i) => { q.identity(); p.copy(V(x, y, y2)); s.set(7.5, 13 + (t - 7) * 2.0, 7.5); m.compose(p, q, s); crm.setMatrixAt(i, m); });
-        crm.castShadow = true; this.group.add(crm);
+        crests.forEach(([x, y, y2], i) => { q.identity(); p.set(x - W / 2, y2, y - H / 2); s.set(7.5, 13 + (t - 7) * 2.0, 7.5); m.compose(p, q, s); crm.setMatrixAt(i, m); });
+        crm.castShadow = !isMobile; this.group.add(crm);
       }
     }
     this.syncNight(typeof Weather !== 'undefined' ? Weather.nightK : 0);
@@ -2606,9 +2964,11 @@ function afterPowerChange() {
   if (p > (Game.stats.bestPower || 0)) Game.stats.bestPower = p;
   if (typeof Leaderboard !== 'undefined' && Leaderboard.syncWeekly) Leaderboard.syncWeekly(p);
   UI.refreshPower && UI.refreshPower();
+  if (typeof UIShell !== 'undefined' && UIShell.refreshHUD) UIShell.refreshHUD();
   if (typeof Quests !== 'undefined') Quests.refreshBadge();
   if (typeof Story !== 'undefined') Story.refreshBadge();
   clearTimeout(powerT); powerT = setTimeout(() => Leaderboard.submit(Game.stats.bestPower), 2500);
+  if (typeof CloudSync !== 'undefined') CloudSync.queuePublish(2200);
 }
 function sellBuilding(b) {
   if (Game.mode !== 'build') return;
@@ -2764,12 +3124,16 @@ function updateWorkers(dt) {
 let saveTimer = null;
 function queueSave() { if (Game.mode === 'menu') return; clearTimeout(saveTimer); saveTimer = setTimeout(saveGame, 400); }
 function saveGame() {
-  if (Game.mode === 'menu' && !Game.buildings.length) return;
+  if ((Game.mode === 'menu' && !Game.buildings.length) || Game.mode === 'pvp') return;
   const data = { v: 5, coins: Math.floor(Game.coins), nest: Game.nest.level, royal: Game.royal, battle: Game.battle, retry: Game.retry || 0, stats: Game.stats,
     ants: Game.ants, tips: Advisor.seen, tut: Advisor.tut,
     skins: Game.skins, questsClaimed: Game.questsClaimed, achClaimed: Game.achClaimed,
     storyClaimed: Game.storyClaimed, storySeen: Game.storySeen, weekly: Game.weekly,
     daily: Game.daily || Daily.read(),
+    profile: Game.profile,
+    army: Game.army,
+    pvp: Game.pvp ? { rating: Game.pvp.rating || 1000, wins: Game.pvp.wins || 0, losses: Game.pvp.losses || 0, lastRivalIdx: Game.pvp.lastRivalIdx ?? -1 } : undefined,
+    selectedBattleMode: Game.selectedBattleMode || 'colony',
     season: typeof Weather !== 'undefined' ? Weather.cur : 'spring',
     seasonLeft: typeof Weather !== 'undefined' ? Weather.left : 2,
     b: Game.buildings.map((b) => [b.type, b.gx, b.gy, b.level, Math.floor(b.stored || 0)]) };
@@ -2882,6 +3246,9 @@ function startBattle(skipTransition = false) {
   syncHeroes();
   UI.refreshAll();
 }
+const ELITE_RING_MAT = new T3.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.55, depthWrite: false });
+ELITE_RING_MAT._shared = true;
+const _ELITE_TINT = new T3.Color(0x6a2a10);
 function spawnEnemy(type, ang, elite = false) {
   const def = ENEMY[type], w = Game.battle;
   const p = spawnPoint(ang);
@@ -2897,8 +3264,8 @@ function spawnEnemy(type, ang, elite = false) {
   e.scale = def.scale * (elite ? 1.15 : 1);
   e.obj = MODELS.enemy(type); e.obj.scale.setScalar(e.scale); e.obj.rotation.order = 'YXZ';
   if (elite) {   // veteran raider: dark-gold shell and a smouldering aura
-    e.obj.userData.mats.forEach((m, i) => { m.color.lerp(new T3.Color(0x6a2a10), 0.35); e.obj.userData.baseEmissive[i] = 0x3a1600; e.obj.userData.baseEI[i] = 0.5; });
-    const ring = new T3.Mesh(MODELS.GEO.torus, new T3.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.55, depthWrite: false }));
+    e.obj.userData.mats.forEach((m, i) => { m.color.lerp(_ELITE_TINT, 0.35); e.obj.userData.baseEmissive[i] = 0x3a1600; e.obj.userData.baseEI[i] = 0.5; });
+    const ring = new T3.Mesh(MODELS.GEO.torus, ELITE_RING_MAT);
     ring.rotation.x = Math.PI / 2; ring.scale.set(def.size * 0.55, def.size * 0.55, 1.2); ring.position.y = 1.5;
     e.obj.add(ring); e.obj.userData.aura = ring;
   }
@@ -2986,7 +3353,7 @@ function destroyStructure(s) {
       Game.destroying.push({ obj: wreck, t: 0, dur: 0.7, rx: rand(-0.9, 0.9), rz: rand(-0.9, 0.9), sy0: BS, sx0: BS });
     }
     const rg = new T3.Group();
-    const rMat = MODELS.mat(prof.rubbleCol, { rough: 0.92 });
+    const rMat = RUBBLE_MATS[prof.rubbleCol] || (RUBBLE_MATS[prof.rubbleCol] = MODELS.mat(prof.rubbleCol, { rough: 0.92 }));
     const count = 4;
     for (let i = 0; i < count; i++) {
       const c = new T3.Mesh(MODELS.GEO.rock, rMat);
@@ -3188,12 +3555,14 @@ function pickTarget(x, y, range, air, opts = {}) {
   }
   return best;
 }
+const _mwV = new T3.Vector3(), _mwOut = { x: 0, y: 0, h: 40 };
 function muzzleWorld(b) {
   const ud = b.obj.userData;
-  if (!ud.turret || !ud.muzzle) return { x: b.x, y: b.y, h: 40 };
+  if (!ud.turret || !ud.muzzle) { _mwOut.x = b.x; _mwOut.y = b.y; _mwOut.h = 40; return _mwOut; }
   b.obj.updateMatrixWorld(true);
-  const v = ud.muzzle.clone(); ud.turret.localToWorld(v);
-  return { x: v.x + W / 2, y: v.z + H / 2, h: v.y };
+  _mwV.copy(ud.muzzle); ud.turret.localToWorld(_mwV);
+  _mwOut.x = _mwV.x + W / 2; _mwOut.y = _mwV.z + H / 2; _mwOut.h = _mwV.y;
+  return _mwOut;
 }
 function updateBuildings(dt) {
   const battle = Game.mode === 'battle';
@@ -3602,9 +3971,12 @@ function updateNestGuard(dt) {
   Game.shots[Game.shots.length - 1].obj.scale.setScalar(0.9);
   Audio.sfx('spit');
 }
+const RUBBLE_MATS = Object.create(null);
+const SEED_MAT = MODELS.mat(0x6a4a22, { rough: 0.6 });
+SEED_MAT._shared = true;
 function addShot(s) {
   s.obj = MODELS.projectile(s.kind === 'guard' ? 'acid' : s.kind === 'seed' ? 'pebble' : s.kind);
-  if (s.kind === 'seed') { s.obj.scale.setScalar(2); s.obj.children[0].material = MODELS.mat(0x6a4a22, { rough: 0.6 }); }
+  if (s.kind === 'seed') { s.obj.scale.setScalar(2); s.obj.children[0].material = SEED_MAT; }
   scene.add(s.obj);
   Game.shots.push(s);
 }
@@ -3826,6 +4198,7 @@ function update(dt) {
   updateDestroying(dt);
   updateMoundAnts(dt);
   if (Game.mode === 'menu' || Game.paused) return;
+  if (Game.mode === 'pvp') { PvPArena.update(dt); return; }
   updateWorkers(dt);
   updateHeroes(dt);
   if (Game.mode === 'build' || Game.mode === 'result') { updateBuildings(dt); return; }
@@ -4038,6 +4411,11 @@ function syncNightAura(ud, nk, pulse, active = true) {
     ud.glowMat.emissiveIntensity = ud.baseEI * (1 + 1.1 * k * pulse);
   }
 }
+const _beaconSlots = Array.from({ length: 24 }, () => ({ b: null, col: 0, h: 0, r: 0, i: 0 }));
+const _activeBeacons = [], _secBeacons = [], _poolBeacons = [];
+function _cmpBeacon(a, b) {
+  return Math.hypot((a.b.x - W / 2) - Cam.x, (a.b.y - H / 2) - Cam.z) - Math.hypot((b.b.x - W / 2) - Cam.x, (b.b.y - H / 2) - Cam.z);
+}
 function syncVisuals() {
   const t = Game.time;
   const nk = typeof Weather !== 'undefined' ? Weather.nightK : 0;
@@ -4058,9 +4436,10 @@ function syncVisuals() {
     if (ud.adorn) ud.adorn.forEach((f, i) => { if (f.userData.wave) f.rotation.y = Math.sin(t * (waveSp * 1.04) + i) * (waveAmp * 1.15); });
     syncNightAura(ud, nk, 0.92 + 0.08 * Math.sin(t * 2.2), true);
   }
-  const hideTraps = Game.mode === 'battle';
-  const activeBeacons = [];
-  const secBeacons = [];
+  const hideTraps = Game.mode === 'battle' || Game.mode === 'pvp';
+  _activeBeacons.length = 0;
+  _secBeacons.length = 0;
+  let bPoolIdx = 0;
   for (const b of Game.buildings) {
     if (b.siteFx) BuildFX.sync(b, t);
     const o = b.obj; if (!o || b.dead) continue;
@@ -4105,20 +4484,27 @@ function syncVisuals() {
         const dr = (lightRadiusOf(b) * 1.48) / BS * (0.96 + 0.05 * lPulse);
         ud.lampDisc.scale.set(dr, 1, dr);
       }
-      if (lit) activeBeacons.push({ b, col: 0xffd26e, h: (ud.lampH || 58) * BS, r: lightRadiusOf(b) + 175, i: 5.8 + 0.7 * Math.sin(t * 4.2 + b.id) });
-    } else if (nightOn && b.state !== 'build' && (b.type === 'lantern' || b.type === 'amber' || b.type === 'jelly' || b.type === 'dew')) {
-      const col = b.type === 'lantern' ? 0x76ff78 : b.type === 'dew' ? 0x7ae8ff : 0xffc856;
-      secBeacons.push({ b, col, h: 46 * BS, r: 220, i: b.type === 'lantern' ? 3.2 : 2.2 });
+      if (lit && bPoolIdx < _beaconSlots.length) {
+        const sl = _beaconSlots[bPoolIdx++];
+        sl.b = b; sl.col = 0xffd26e; sl.h = (ud.lampH || 58) * BS; sl.r = lightRadiusOf(b) + 175; sl.i = 5.8 + 0.7 * Math.sin(t * 4.2 + b.id);
+        _activeBeacons.push(sl);
+      }
+    } else if (nightOn && b.state !== 'build' && (b.type === 'lantern' || b.type === 'amber' || b.type === 'jelly' || b.type === 'dew') && bPoolIdx < _beaconSlots.length) {
+      const sl = _beaconSlots[bPoolIdx++];
+      sl.b = b; sl.col = b.type === 'lantern' ? 0x76ff78 : b.type === 'dew' ? 0x7ae8ff : 0xffc856; sl.h = 46 * BS; sl.r = 220; sl.i = b.type === 'lantern' ? 3.2 : 2.2;
+      _secBeacons.push(sl);
     }
   }
-  const poolBeacons = activeBeacons.length >= nightLightPool.length ? activeBeacons : activeBeacons.concat(secBeacons);
-  if (nightOn && poolBeacons.length > nightLightPool.length) {
-    poolBeacons.sort((a, b) => Math.hypot((a.b.x - W / 2) - Cam.x, (a.b.y - H / 2) - Cam.z) - Math.hypot((b.b.x - W / 2) - Cam.x, (b.b.y - H / 2) - Cam.z));
+  _poolBeacons.length = 0;
+  for (let i = 0; i < _activeBeacons.length; i++) _poolBeacons.push(_activeBeacons[i]);
+  if (_poolBeacons.length < nightLightPool.length) {
+    for (let i = 0; i < _secBeacons.length; i++) _poolBeacons.push(_secBeacons[i]);
   }
+  if (nightOn && _poolBeacons.length > nightLightPool.length) _poolBeacons.sort(_cmpBeacon);
   for (let i = 0; i < nightLightPool.length; i++) {
     const l = nightLightPool[i];
-    if (nightOn && i < poolBeacons.length) {
-      const s = poolBeacons[i];
+    if (nightOn && i < _poolBeacons.length) {
+      const s = _poolBeacons[i];
       l.position.set(s.b.x - W / 2, s.h, s.b.y - H / 2);
       l.color.setHex(s.col);
       l.distance = s.r;
@@ -4141,7 +4527,7 @@ function syncVisuals() {
     if (e.attacking && !def.air) animateLegs(o, t * 14 + e.id, 0.2, true);
     if (ud.wings) ud.wings.forEach((w) => { w.rotation.x = w.userData.side * (0.2 + (e.stunT > 0 ? 0.1 : Math.sin(t * 70 + e.id) * 0.55)); });
     if (ud.body.userData.segs) ud.body.userData.segs.forEach((g, i) => { g.position.z = Math.sin(e.walk * 0.6 - i * 0.9) * 2.2; });
-    if (ud.aura) { ud.aura.material.opacity = 0.35 + Math.sin(t * 6 + e.id) * 0.2; ud.aura.rotation.z = t; }
+    if (ud.aura) { ud.aura.rotation.z = t; }
     const f = e.hitT > 0 ? Math.min(1, e.hitT / 0.14) : 0;
     const slow = e.slowT > 0;
     ud.mats.forEach((m, i) => {
@@ -4206,8 +4592,13 @@ function syncVisuals() {
 }
 
 /* ---------- Overlay: bars, coin bubbles, floaters ---------- */
-const _v = new T3.Vector3();
-function toScreen(x, y, h) { _v.set(x - W / 2, h, y - H / 2).project(camera); return { sx: (_v.x + 1) / 2 * VIEW_W, sy: (1 - _v.y) / 2 * VIEW_H }; }
+const _v = new T3.Vector3(), _scrPt = { sx: 0, sy: 0 };
+function toScreen(x, y, h) {
+  _v.set(x - W / 2, h, y - H / 2).project(camera);
+  _scrPt.sx = (_v.x + 1) / 2 * VIEW_W;
+  _scrPt.sy = (1 - _v.y) / 2 * VIEW_H;
+  return _scrPt;
+}
 function bar(sx, sy, w, h, frac, color, back = 'rgba(0,0,0,0.6)') {
   octx.fillStyle = back; octx.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
   octx.fillStyle = color; octx.fillRect(sx - w / 2, sy, w * clamp(frac, 0, 1), h);
@@ -4237,6 +4628,20 @@ function drawOverlay() {
     bar(s.sx, s.sy, (def.boss ? 90 : e.elite ? 40 : 30) * zk, def.boss ? 6 : 4, e.hp / e.maxHp, def.boss ? '#ff6a3c' : e.elite ? '#ff9a2a' : e.slowT > 0 ? '#f4b43e' : '#e65a3c');
     if (e.elite) { octx.font = '800 10px "Alegreya Sans", sans-serif'; octx.textAlign = 'center'; octx.fillStyle = '#ffb35a'; octx.fillText('ELITE', s.sx, s.sy - 5); }
   }
+  if (Game.mode === 'pvp' && PvPArena.match && !PvPArena.match.ended) {
+    for (const u of PvPArena.match.allies) {
+      if (u.dead || u.hp >= u.maxHp) continue;
+      const def = ENEMY[u.species];
+      const uh = (def && def.air ? 56 : 18) + (def ? def.size * 0.65 : 18);
+      const s = toScreen(u.x, u.y, uh);
+      bar(s.sx, s.sy, 28 * zk, 4, u.hp / Math.max(1, u.maxHp), '#7cf59a');
+    }
+    for (const d of PvPArena.match.defenders) {
+      if (d.dead || d.hp >= d.maxHp) continue;
+      const s = toScreen(d.x, d.y, 26);
+      bar(s.sx, s.sy, 22 * zk, 3, d.hp / Math.max(1, d.maxHp), '#ff8652');
+    }
+  }
   for (const b of Game.buildings) {
     if (b.dead) continue;
     if (b.state === 'build' || b.state === 'upgrade') {
@@ -4245,7 +4650,7 @@ function drawOverlay() {
       octx.font = '700 11px "Alegreya Sans", sans-serif'; octx.textAlign = 'center'; octx.fillStyle = '#e8f6c8';
       octx.fillText(b.state === 'build' ? (Game.workers.some((w) => w.job && w.job.b === b && w.state === 'work') ? 'Building' : 'Workers coming') : 'Upgrading', s.sx, s.sy - 4);
     }
-    if (b.hp < b.maxHp && Game.mode === 'battle') { const s = toScreen(b.x, b.y, b.type === 'wall' ? 44 : 70); bar(s.sx, s.sy, (b.type === 'wall' ? 26 : 44) * zk, 4, b.hp / b.maxHp, b.type === 'wall' ? '#c9b27a' : '#9ccc55'); }
+    if (b.hp < b.maxHp && (Game.mode === 'battle' || Game.mode === 'pvp')) { const s = toScreen(b.x, b.y, b.type === 'wall' ? 44 : 70); bar(s.sx, s.sy, (b.type === 'wall' ? 26 : 44) * zk, 4, b.hp / b.maxHp, b.type === 'wall' ? '#c9b27a' : '#9ccc55'); }
     for (const sd of b.soldiers) if (sd.hp < sd.maxHp) { const s = toScreen(sd.x, sd.y, 26); bar(s.sx, s.sy, 18, 3, sd.hp / sd.maxHp, '#ff9a5a'); }
     if (isEco(b) && b.state === 'ready' && Game.mode === 'build' && b.stored >= Math.max(5, prodCap(b) * 0.1)) {
       const s = toScreen(b.x, b.y, 92), bob = Math.sin(Game.time * 4 + b.id) * 3;
@@ -4259,7 +4664,7 @@ function drawOverlay() {
   }
   for (const sd of Game.nest.soldiers) if (sd.hp < sd.maxHp) { const s = toScreen(sd.x, sd.y, 26); bar(s.sx, s.sy, 18, 3, sd.hp / sd.maxHp, '#ff9a5a'); }
   if (Game.hero && !Game.hero.dead && Game.mode === 'battle') { const s = toScreen(Game.hero.x, Game.hero.y, 46); bar(s.sx, s.sy, 34, 4, Game.hero.hp / Game.hero.maxHp, '#f4d27a'); }
-  if (Game.mode === 'battle' && Game.nest.hp < Game.nest.maxHp) {
+  if ((Game.mode === 'battle' || Game.mode === 'pvp') && Game.nest.hp < Game.nest.maxHp) {
     const s = toScreen(NEST.x, NEST.y, MODELS.NEST_HT[nestTier - 1] * NestCfg.scale(Game.nest.level) + 40);
     bar(s.sx, s.sy, 110, 7, Game.nest.hp / Game.nest.maxHp, Game.nest.hp / Game.nest.maxHp < 0.35 ? '#e65a3c' : '#f4b43e');
   }
@@ -4423,28 +4828,23 @@ function shootNestThumb(rig, l) {
   disposeObj(nm);
 }
 async function renderThumbnails() {
-  const rig = setupThumbRig(IS_MOBILE ? 96 : 160);
+  const rig = setupThumbRig((IS_MOBILE || isMobile) ? 96 : 160);
   const { shoot } = rig;
-  let step = 0;
-  const yieldMobile = async () => {
-    step++;
-    if (IS_MOBILE && step % 10 === 0) await new Promise((res) => setTimeout(res, 0));
-  };
   for (const k of SHOP_ORDER) {
     if (k === 'wall') continue;
     const o = prepBldThumbModel(k, 1);
     shoot(o, `${k}|1`, THUMB_SMALL[k] ? 20 : k === 'stinger' ? 30 : 32, THUMB_H8[k] || 34);
     THUMBS[k] = THUMBS[`${k}|1`];
     disposeObj(o);
-    await yieldMobile();
+    await _yieldStartup();
   }
   for (let i = 0; i < WALL_TIERS.length; i++) {
     shootWallThumb(rig, i + 1);
-    await yieldMobile();
+    await _yieldStartup();
   }
   for (let l = 1; l <= 10; l++) {
     shootNestThumb(rig, l);
-    await yieldMobile();
+    await _yieldStartup();
   }
   disposeRig(rig);
 }
@@ -4545,49 +4945,41 @@ const TOUR_STEPS = [
   {
     speaker: 'builder',
     title: 'Royal Treasury',
-    text: 'Coins fuel your colony. Earn them from Honeydew Farms and battle victories, then spend them on towers, walls, traps, workers, and Nest growth.',
+    text: 'Coins fuel your empire. Earn them from Honeydew Farms and victories, then spend them on towers, Home Colony ants, and War Army creatures.',
     el: () => $('coins-box'),
     dir: 'up',
     hint: 'Coins & Economy',
   },
   {
     speaker: 'builder',
-    title: 'Build & Upgrade Shop',
-    text: 'Open Shop (B) to place Defenses, drag-to-paint Walls, Traps, and Farms. Tap any placed building later to upgrade, move, or sell it.',
-    el: () => $('btn-shop'),
-    glowId: 'btn-shop',
-    dir: 'up',
-    hint: 'Open Shop (B)',
+    title: 'Kingdom Command Menu',
+    text: 'This vertical menu holds Shop (B), Colony Guards (C), Coin-Recruited War Army, Skins (K), and your Raid Log.',
+    el: () => $('hub-wrap'),
+    glowId: 'hub-wrap',
+    dir: 'left',
+    hint: 'Shop · Colony · War Army · Skins · Raids',
   },
   {
     speaker: 'leader',
-    title: 'Colony & Heroes',
-    text: 'Open Colony (C) to train faster Workers, recruit Nest Guards, and unlock the War Leader or Queen—granting active battle skills (Keys 1–3).',
-    el: () => $('btn-colony'),
-    glowId: 'btn-colony',
-    dir: 'up',
-    hint: 'Colony Training (C)',
+    title: 'War Army & Home Colony',
+    text: 'Inside War Army you buy Battle Creatures with coins, upgrade them with coins, and enter real-player War without risking Home Colony guards.',
+    el: () => $('btn-army') || $('hub-wrap'),
+    glowId: 'hub-wrap',
+    dir: 'left',
+    hint: 'Buy & Upgrade War Creatures',
   },
   {
     speaker: 'queen',
-    title: 'Skins, Quests & Story',
-    text: 'Customize your heroes in Skins (K), claim bonus coin rewards in Quests (J), and unlock Story chapters (L) as your empire grows.',
-    els: () => [$('btn-skins'), $('btn-quests'), $('btn-story')],
+    title: 'Quests, Story & Seasons',
+    text: 'Claim Quest coins (J), read Chronicles (L), collect Daily Gifts, and check the upcoming battle Weather before you fight.',
+    els: () => [$('btn-weather'), $('btn-quests'), $('btn-story'), $('btn-daily')],
     dir: 'up',
-    hint: 'Skins, Quests & Story',
-  },
-  {
-    speaker: 'leader',
-    title: 'Seasons & Weather',
-    text: 'Check the upcoming battle weather here! Sunlit Days boost farms, Monsoon Rain slows raiders, and Starlight Night dims vision unless lit by Glowfly Beacons.',
-    el: () => $('btn-weather'),
-    dir: 'up',
-    hint: 'Next Battle Weather',
+    hint: 'Weather, Quests, Story & Daily Gifts',
   },
   {
     speaker: 'queen',
     title: 'Grow the Nest',
-    text: 'Once you gather enough coins from battles and farms, tap Nest (N) here to expand your land, add more workers, and unlock stronger towers and walls.',
+    text: 'Tap Nest (N) here to expand your territory, add workers, raise War Army slot caps, and unlock new towers and War creatures.',
     el: () => $('btn-nest'),
     glowId: 'btn-nest',
     dir: 'down',
@@ -4595,12 +4987,12 @@ const TOUR_STEPS = [
   },
   {
     speaker: 'leader',
-    title: 'Start Battle!',
-    text: "You're ready to command! Open the Shop to build your first Honeydew Farm or Spitter Mound, then press Start Battle (Space) whenever you're ready!",
-    el: () => $('btn-battle'),
-    glowId: 'btn-battle',
+    title: 'Protect Colony or Launch War!',
+    text: 'Switch between Protect (wave defense) and War (attack matched player nests) here, then press Start Battle / Attack War (Space)!',
+    els: () => [$('battle-mode-switch'), $('btn-battle')],
+    glowId: 'battle-mode-switch',
     dir: 'down',
-    hint: 'Start Battle (Space)',
+    hint: 'Switch Protect / War · Start Battle',
   },
 ];
 function speakerPortrait(speaker) {
@@ -4674,8 +5066,10 @@ const Tutorial = {
     const dir = spec.dir || 'down';
     arrow.className = `tut-arrow ${dir}`;
     arrow.setAttribute('title', spec.hint || '');
-    const ax = clamp(rx + rw / 2, 36, vw - 36);
-    const ay = dir === 'up' ? Math.min(vh - 28, ry + rh + 24) : Math.max(28, ry - 24);
+    const ax = dir === 'left' ? Math.max(28, rx - 24) : clamp(rx + rw / 2, 36, vw - 36);
+    const ay = dir === 'left'
+      ? clamp(ry + rh / 2, 48, vh - 48)
+      : (dir === 'up' ? Math.min(vh - 28, ry + rh + 24) : Math.max(28, ry - 24));
     arrow.style.left = `${Math.round(ax)}px`;
     arrow.style.top = `${Math.round(ay)}px`;
     const key = `${Advisor.tut}|${spec.hint}`;
@@ -4691,7 +5085,7 @@ const Advisor = {
     return this.tut >= 0 && this.tut < TOUR_STEPS.length;
   },
   syncTutHighlight() {
-    ['btn-shop', 'btn-colony', 'btn-nest', 'btn-battle'].forEach((id) => {
+    ['btn-shop', 'btn-colony', 'btn-nest', 'btn-battle', 'hub-wrap', 'battle-mode-switch'].forEach((id) => {
       const el = $(id);
       if (el) el.classList.remove('tut-glow');
     });
@@ -4951,6 +5345,788 @@ const Leaderboard = {
       this.last = score;
     } catch (e) { /* cooldown or not invited yet */ }
     this.busy = false;
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* 22a-ext. Cloud Sync, Commander XP & Player-Matched War Arena      */
+/* ------------------------------------------------------------------ */
+const CloudSync = {
+  _pubTimer: null,
+  _hooked: false,
+  _busy: false,
+  _crazyBootTried: false,
+  status() {
+    if (window.RootholdCloud && typeof window.RootholdCloud.getStatus === 'function') {
+      return window.RootholdCloud.getStatus();
+    }
+    return {
+      ready: false,
+      signedIn: false,
+      uid: '',
+      displayName: (Game.profile && Game.profile.name) || 'Sovereign',
+      photoURL: '',
+      platform: IS_CRAZY ? 'crazygames' : 'web',
+      isCrazyGames: !!IS_CRAZY,
+      anonBlocked: false,
+    };
+  },
+  isSignedIn() {
+    return !!this.status().signedIn;
+  },
+  hookAuth() {
+    if (this._hooked) return;
+    this._hooked = true;
+    const bind = () => {
+      if (!window.RootholdCloud) return;
+      if (Game.profile && Game.profile.name) {
+        window.RootholdCloud.setPreferredName(Game.profile.name);
+      }
+      if (IS_CRAZY && !this._crazyBootTried) {
+        this._crazyBootTried = true;
+        void this.ensureCrazyGamesSession();
+      }
+    };
+    window.addEventListener('roothold-cloud-auth', (ev) => {
+      const st = (ev && ev.detail) || this.status();
+      if (st && st.signedIn && Game.mode === 'build') {
+        this.queuePublish(1200);
+      }
+      if (typeof UIShell !== 'undefined') {
+        UIShell.refreshHUD();
+        const modal = $('pvp-arena');
+        if (modal && !modal.classList.contains('hidden')) UIShell.renderPvPArena(false);
+      }
+    });
+    if (window.RootholdCloud) bind();
+    else setTimeout(bind, 900);
+  },
+  async ensureCrazyGamesSession() {
+    if (!IS_CRAZY || !window.RootholdCloud) return false;
+    try {
+      const name = (Leaderboard.user && Leaderboard.user.username)
+        || (Game.profile && Game.profile.name)
+        || 'Sovereign';
+      const st = await window.RootholdCloud.ensureCrazyGamesSession(name);
+      if (st && st.signedIn && Game.mode === 'build') {
+        this.queuePublish(1000);
+      }
+      return !!(st && st.signedIn);
+    } catch (e) {
+      return false;
+    }
+  },
+  async signIn() {
+    if (IS_CRAZY) return this.ensureCrazyGamesSession();
+    if (!window.RootholdCloud) { UI.toast('Cloud matchmaking unavailable right now.', true); return false; }
+    try {
+      await window.RootholdCloud.signInWithGoogle();
+      await this.publishNow(true);
+      if (typeof UIShell !== 'undefined') UIShell.refreshHUD();
+      return true;
+    } catch (e) {
+      UI.toast('Sign in cancelled or failed.', true);
+      return false;
+    }
+  },
+  async signOut() {
+    if (IS_CRAZY || !window.RootholdCloud) return;
+    try { await window.RootholdCloud.signOutUser(); } catch (e) { /* ignore */ }
+  },
+  buildSnapshot() {
+    DualArmy.ensureState(Game);
+    PvPArena.ensureState(Game);
+    const cname = (Leaderboard.user && Leaderboard.user.username)
+      || (Game.profile && Game.profile.name)
+      || this.status().displayName
+      || 'Sovereign';
+    return {
+      commanderName: cname,
+      nestLevel: Game.nest ? Game.nest.level : 1,
+      royal: Game.royal || 0,
+      power: kingdomPower(),
+      rating: Game.pvp ? (Game.pvp.rating || 1000) : 1000,
+      warPower: DualArmy.warPower(true, Game),
+      wins: Game.pvp ? (Game.pvp.wins || 0) : 0,
+      losses: Game.pvp ? (Game.pvp.losses || 0) : 0,
+      formation: 'wedge',
+      warTroops: Object.assign({}, Game.army.pvpTroops),
+      unitLevels: Object.assign({}, Game.army.unitLevels),
+      ants: Object.assign({}, Game.ants),
+      buildings: Game.buildings.map((b) => [b.type, b.gx, b.gy, b.level]),
+      matchable: Game.buildings.length > 0 || (Game.nest && Game.nest.level > 1) || DualArmy.totalOwnedUnits(Game) > 0,
+    };
+  },
+  queuePublish(delayMs = 2000) {
+    if (Game.mode !== 'build') return;
+    clearTimeout(this._pubTimer);
+    this._pubTimer = setTimeout(() => { void this.publishNow(false); }, delayMs);
+  },
+  async publishNow(force = false) {
+    if (!window.RootholdCloud || this._busy || Game.mode === 'menu' || Game.mode === 'pvp') return false;
+    if (IS_CRAZY && !this.isSignedIn()) await this.ensureCrazyGamesSession();
+    if (!this.isSignedIn()) return false;
+    this._busy = true;
+    let ok = false;
+    try {
+      ok = await window.RootholdCloud.publishBaseSnapshot(this.buildSnapshot(), force);
+    } catch (e) { ok = false; }
+    this._busy = false;
+    return ok;
+  },
+};
+
+function grantProfileXP(amount) {
+  const add = Math.max(0, Math.round(amount || 0));
+  if (!add) return;
+  if (!Game.profile) Game.profile = { level: 1, xp: 0, name: 'Sovereign' };
+  Game.profile.xp = (Game.profile.xp || 0) + add;
+  let need = Math.round(120 * Math.pow(1.18, Math.max(0, (Game.profile.level || 1) - 1)));
+  let leveled = false;
+  while (Game.profile.xp >= need) {
+    Game.profile.xp -= need;
+    Game.profile.level = (Game.profile.level || 1) + 1;
+    need = Math.round(120 * Math.pow(1.18, Math.max(0, Game.profile.level - 1)));
+    leveled = true;
+  }
+  if (leveled) UI.toast(`Commander reached Lv ${Game.profile.level}!`);
+  if (typeof UIShell !== 'undefined' && UIShell.refreshHUD) UIShell.refreshHUD();
+}
+
+function createWarUnitModel(species) {
+  try {
+    const obj = MODELS.enemy(species);
+    obj.rotation.order = 'YXZ';
+    return obj;
+  } catch (e) {
+    return makeAntObj('soldier', 1.45);
+  }
+}
+
+const PvPArena = {
+  MAX_TIME: 120,
+  match: null,
+  _savedBase: null,
+  _busy: false,
+  _fetching: false,
+  ensureState(g = typeof Game !== 'undefined' ? Game : null) {
+    if (!g) return { rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] };
+    if (!g.pvp || typeof g.pvp !== 'object') g.pvp = { rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] };
+    if (!Array.isArray(g.pvp.rivals)) g.pvp.rivals = [];
+    return g.pvp;
+  },
+  getRivals() {
+    const p = this.ensureState(Game);
+    return p.rivals || [];
+  },
+  _normalizeBaseDoc(doc, idx) {
+    const nl = clamp(Number(doc.nestLevel) || 1, 1, MAX_NEST);
+    const rw = Math.max(80, Math.round(120 + nl * 35 + (doc.rating || 1000) * 0.08));
+    const buildings = Array.isArray(doc.buildings) ? doc.buildings : [];
+    const defCount = buildings.filter((b) => Array.isArray(b) && BUILD[b[0]] && (BUILD[b[0]].kind === 'def' || BUILD[b[0]].kind === 'troop')).length;
+    const wallCount = buildings.filter((b) => Array.isArray(b) && b[0] === 'wall').length;
+    const lg = Leaderboard.leagueOf(doc.power || nl * 1000);
+    return {
+      idx,
+      uid: doc.uid || '',
+      name: doc.commanderName || 'Sovereign',
+      platform: doc.platform || 'web',
+      nestLevel: nl,
+      royal: Number(doc.royal) || 0,
+      power: Number(doc.power) || nl * 1000,
+      rating: Number(doc.rating) || 1000,
+      warPower: Number(doc.warPower) || 0,
+      rewardCoins: rw,
+      tier: nl >= 25 ? 'Empire' : nl >= 10 ? 'Citadel' : 'Outpost',
+      league: lg.name,
+      troops: doc.warTroops || {},
+      unitLevels: doc.unitLevels || {},
+      ants: doc.ants || { soldier: 1 },
+      buildings,
+      defenseCount: defCount,
+      wallCount,
+    };
+  },
+  refreshRivals() {
+    const p = this.ensureState(Game);
+    return p.rivals || [];
+  },
+  async refreshRivalsAsync(force = false) {
+    const p = this.ensureState(Game);
+    if (this._fetching && !force) return p.rivals;
+    if (IS_CRAZY && !CloudSync.isSignedIn()) await CloudSync.ensureCrazyGamesSession();
+    if (!window.RootholdCloud || !CloudSync.isSignedIn()) {
+      p.rivals = [];
+      return p.rivals;
+    }
+    this._fetching = true;
+    try {
+      const list = await window.RootholdCloud.fetchMatchingBases({
+        nestLevel: Game.nest ? Game.nest.level : 1,
+        rating: p.rating || 1000,
+        warPower: DualArmy.warPower(true, Game),
+        force,
+      });
+      p.rivals = Array.isArray(list) ? list.map((d, i) => this._normalizeBaseDoc(d, i)) : [];
+    } catch (e) {
+      if (force) p.rivals = [];
+    }
+    this._fetching = false;
+    return p.rivals;
+  },
+  async startDirectWarMatch() {
+    if (Game.mode !== 'build' || this._busy) return;
+    DualArmy.ensureState(Game);
+    const totalOwned = DualArmy.totalOwnedUnits(Game);
+    if (totalOwned <= 0) {
+      UI.toast('Buy creatures in War Army with coins before entering War!', true);
+      if (typeof UIShell !== 'undefined') UIShell.openArmyHub();
+      return;
+    }
+    this._busy = true;
+    try {
+      UI.toast('Searching for a matched kingdom...');
+      if (IS_CRAZY && !CloudSync.isSignedIn()) await CloudSync.ensureCrazyGamesSession();
+      void CloudSync.publishNow(false);
+      const rivals = await this.refreshRivalsAsync(true);
+      if (rivals && rivals.length) {
+        this._busy = false;
+        this.startMatch(0);
+        return;
+      }
+      this._busy = false;
+      if (typeof UIShell !== 'undefined') UIShell.openPvPArena('match');
+      else UI.toast('No matching player kingdom found right now.', true);
+    } catch (e) {
+      this._busy = false;
+      if (typeof UIShell !== 'undefined') UIShell.openPvPArena('match');
+    }
+  },
+  async startRevengeMatch(uid) {
+    if (Game.mode !== 'build' || !uid || !window.RootholdCloud) return;
+    if (DualArmy.totalOwnedUnits(Game) <= 0) {
+      UI.toast('Buy creatures in War Army first!', true);
+      if (typeof UIShell !== 'undefined') UIShell.openArmyHub();
+      return;
+    }
+    try {
+      UI.toast('Scouting rival kingdom...');
+      const doc = await window.RootholdCloud.getBaseByUid(uid);
+      if (!doc) { UI.toast('Rival base not found or protected right now.', true); return; }
+      const rival = this._normalizeBaseDoc(doc, 0);
+      if (typeof UIShell !== 'undefined') UIShell.closeAllModals();
+      this._launchLoadedMatch(rival);
+    } catch (e) {
+      UI.toast('Could not load rival base.', true);
+    }
+  },
+  startMatch(idx = 0) {
+    if (Game.mode !== 'build') return;
+    const rivals = this.getRivals();
+    const rival = rivals[idx] || rivals[0];
+    if (!rival) {
+      if (typeof UIShell !== 'undefined') UIShell.openPvPArena('match');
+      return;
+    }
+    if (DualArmy.totalOwnedUnits(Game) <= 0) {
+      UI.toast('Buy creatures in War Army first!', true);
+      if (typeof UIShell !== 'undefined') UIShell.openArmyHub();
+      return;
+    }
+    if (typeof UIShell !== 'undefined') UIShell.closeAllModals();
+    this._launchLoadedMatch(rival);
+  },
+  _captureBaseBackup() {
+    return {
+      coins: Game.coins,
+      nestLevel: Game.nest.level,
+      royal: Game.royal,
+      battle: Game.battle,
+      ants: Object.assign({}, Game.ants),
+      buffs: Object.assign({}, Game.buffs),
+      weatherCur: typeof Weather !== 'undefined' ? Weather.cur : 'spring',
+      b: Game.buildings.map((b) => [b.type, b.gx, b.gy, b.level, b.stored || 0]),
+    };
+  },
+  _restoreBaseBackup() {
+    const bk = this._savedBase;
+    if (!bk) return;
+    this._savedBase = null;
+    clearWorld();
+    Game.coins = bk.coins;
+    Game.royal = bk.royal;
+    Game.battle = bk.battle;
+    Game.ants = Object.assign({ worker: 1, soldier: 0, leader: 0, queen: 0 }, bk.ants);
+    Game.nest = makeNest(bk.nestLevel);
+    applyNestStats();
+    rebuildNest(true);
+    refreshBuildArea();
+    Jungle.finishClear(true);
+    Jungle.setHalf(NestCfg.buildHalf(Game.nest.level), false);
+    for (const [type, gx, gy, level, stored] of bk.b) {
+      if (!BUILD[type]) continue;
+      const b = placeBuilding(type, gx, gy, { free: true, silent: true });
+      if (!b) continue;
+      b.level = clamp(level | 0, 1, type === 'wall' ? 12 : 10);
+      b.stored = stored || 0;
+      b.hp = 0; b.maxHp = 1; applyLevelStats(b); b.hp = b.maxHp;
+      if (type !== 'wall') setBuildingModel(b);
+    }
+    Game.wallsDirty = true;
+    rebuildOcc();
+    syncWorkers();
+    setupMoundAnts();
+    syncHeroes();
+    syncQueenPortrait();
+    computeBuffs();
+    Cam.tx = 0; Cam.tz = 40; Cam.user = 1;
+    Game.mode = 'build';
+    Game.paused = false;
+    if (typeof Weather !== 'undefined') { Weather._previewNight = false; Weather.cur = bk.weatherCur || 'spring'; Weather.apply(false); }
+    UI.closePanel();
+    UI.refreshAll();
+    Platform.syncGameplay();
+    queueSave();
+  },
+  _launchLoadedMatch(rival, skipTransition = false) {
+    if (!skipTransition && typeof LeafTransitionController !== 'undefined' && !LeafTransitionController.isBusy()) {
+      Audio.sfx('leaf');
+      LeafTransitionController.play({
+        mode: 'toDefense',
+        title: `RAIDING ${String(rival.name || 'RIVAL').toUpperCase()}`,
+        subtitle: `Nest Lv ${rival.nestLevel} · Real Player Kingdom`,
+        onCovered: () => {
+          this._launchLoadedMatch(rival, true);
+          syncVisuals();
+          renderer.render(scene, camera);
+        },
+      });
+      return;
+    }
+    this._savedBase = this._captureBaseBackup();
+    const force = DualArmy.getPvPDeployForce(Game);
+    clearWorld();
+    Game.nest = makeNest(clamp(rival.nestLevel || 1, 1, MAX_NEST));
+    Game.royal = rival.royal || 0;
+    applyNestStats();
+    rebuildNest(true);
+    refreshBuildArea();
+    Jungle.finishClear(true);
+    Jungle.setHalf(NestCfg.buildHalf(Game.nest.level), false);
+
+    const bList = Array.isArray(rival.buildings) ? rival.buildings : [];
+    for (const row of bList) {
+      if (!Array.isArray(row)) continue;
+      const [type, gx, gy, lv] = row;
+      if (!BUILD[type]) continue;
+      const b = placeBuilding(type, gx, gy, { free: true, silent: true });
+      if (!b) continue;
+      b.level = clamp(lv | 0, 1, type === 'wall' ? 12 : 10);
+      b.hp = 0; b.maxHp = 1; applyLevelStats(b); b.hp = b.maxHp;
+      b.armed = true; b.cd = rand(0.1, 0.5);
+      if (type !== 'wall') setBuildingModel(b);
+    }
+    Game.wallsDirty = true;
+    rebuildOcc();
+    refreshFields();
+
+    const allies = [];
+    const initialAlly = {};
+    const edgeR = Math.min((GRID / 2) * CS - 40, NestCfg.buildHalf(Game.nest.level) * CS + 140);
+    let idxCounter = 0;
+    for (const sp of CreatureUnlockCfg.order) {
+      const cnt = force.troops[sp] || 0;
+      if (cnt <= 0) continue;
+      initialAlly[sp] = cnt;
+      const st = DualArmy.unitStats(sp, force.unitLevels[sp], Game);
+      if (!st) continue;
+      for (let i = 0; i < cnt; i++) {
+        const ang = (idxCounter / Math.max(1, DualArmy.totalOwnedUnits(Game))) * Math.PI * 2 + rand(-0.18, 0.18);
+        idxCounter++;
+        const x = clamp(NEST.x + Math.cos(ang) * edgeR, 40, W - 40);
+        const y = clamp(NEST.y + Math.sin(ang) * edgeR, 40, H - 40);
+        const obj = createWarUnitModel(sp);
+        const def = ENEMY[sp];
+        const scale = (def ? def.scale : 1.35) * 0.96;
+        obj.scale.setScalar(scale);
+        place(obj, x, y, st.air ? 48 : 0);
+        scene.add(obj);
+        allies.push({
+          id: Game.nextId++,
+          species: sp,
+          hp: st.hp,
+          maxHp: st.hp,
+          dmg: st.dmg,
+          speed: st.speed,
+          ranged: st.ranged || (sp === 'bombardier' ? 140 : 0),
+          air: !!st.air,
+          x, y,
+          ang: Math.atan2(NEST.y - y, NEST.x - x),
+          walk: rand(0, 6),
+          cd: rand(0, 0.4),
+          hitT: 0,
+          dead: false,
+          obj,
+          scale,
+        });
+      }
+    }
+
+    const defenders = [];
+    const rivalSolLv = (rival.ants && rival.ants.soldier) || 1;
+    const guardCount = Math.min(8, AntCfg.soldierCount(rivalSolLv));
+    const gHp = AntCfg.soldierHp(rivalSolLv, Game.nest.level);
+    const gDmg = AntCfg.soldierDmg(rivalSolLv, Game.nest.level);
+    for (let i = 0; i < guardCount; i++) {
+      const ang = (i / Math.max(1, guardCount)) * Math.PI * 2;
+      const gx = NEST.x + Math.cos(ang) * 105;
+      const gy = NEST.y + Math.sin(ang) * 105;
+      const obj = makeAntObj('soldier', 1.45);
+      place(obj, gx, gy, 0);
+      defenders.push({
+        x: gx, y: gy, hp: gHp, maxHp: gHp, dmg: gDmg, speed: 120, cd: rand(0, 0.5), dead: false, obj, ang: 0, walk: rand(0, 6),
+      });
+    }
+
+    const totalTargets = Math.max(1, Game.buildings.filter((b) => b.type !== 'wall' && BUILD[b.type].kind !== 'trap').length + 1);
+    this.match = {
+      rival,
+      allies,
+      defenders,
+      initialAlly,
+      totalInit: allies.length,
+      time: 0,
+      rallyCd: 0,
+      rallyBuffT: 0,
+      volleyCd: 0,
+      totalTargets,
+      destroyedTargets: 0,
+      nestDestroyed: false,
+      ended: false,
+    };
+
+    Cam.tx = 0; Cam.tz = 40; Cam.user = 1;
+    Game.mode = 'pvp';
+    Game.paused = false;
+    Game.speed = 1;
+    $('btn-speed').textContent = '1×';
+    if (typeof Weather !== 'undefined') { Weather._previewNight = false; Weather.cur = 'spring'; Weather.apply(false); }
+    UI.refreshAll();
+    if (typeof UIShell !== 'undefined') UIShell.refreshPvPHud();
+    Platform.syncGameplay();
+    Audio.sfx('horn');
+    UI.banner(`War vs ${rival.name}`, `Nest Lv ${rival.nestLevel} · ${allies.length} War Creatures Deployed`);
+  },
+  counts() {
+    const m = this.match;
+    if (!m) return { ally: 0, enemy: 0, destructionPct: 0, stars: 0, time: 0, maxTime: this.MAX_TIME, rallyCd: 0, volleyCd: 0 };
+    let aliveAlly = 0;
+    for (const u of m.allies) if (!u.dead) aliveAlly++;
+    let aliveDef = 0;
+    for (const d of m.defenders) if (!d.dead) aliveDef++;
+    for (const b of Game.buildings) if (!b.dead && BUILD[b.type] && BUILD[b.type].kind === 'def') aliveDef++;
+    const pct = clamp(Math.round((m.destroyedTargets / Math.max(1, m.totalTargets)) * 100), 0, 100);
+    let stars = 0;
+    if (pct >= 50) stars++;
+    if (m.nestDestroyed || pct >= 75) stars++;
+    if (pct >= 100) stars++;
+    return {
+      ally: aliveAlly,
+      enemy: aliveDef,
+      destructionPct: pct,
+      stars: Math.min(3, stars),
+      time: m.time,
+      maxTime: this.MAX_TIME,
+      rallyCd: m.rallyCd,
+      volleyCd: m.volleyCd,
+    };
+  },
+  _cleanupMatchMeshes() {
+    const m = this.match;
+    if (!m) return;
+    for (const u of m.allies) if (u.obj) disposeObj(u.obj);
+    for (const d of m.defenders) if (d.obj) scene.remove(d.obj);
+    for (const s of Game.shots) scene.remove(s.obj);
+    Game.shots = [];
+  },
+  update(dt) {
+    const m = this.match;
+    if (!m || m.ended) return;
+    m.time += dt;
+    if (m.rallyCd > 0) m.rallyCd = Math.max(0, m.rallyCd - dt);
+    if (m.rallyBuffT > 0) m.rallyBuffT = Math.max(0, m.rallyBuffT - dt);
+    if (m.volleyCd > 0) m.volleyCd = Math.max(0, m.volleyCd - dt);
+
+    const dmgBoost = m.rallyBuffT > 0 ? 1.35 : 1;
+    const spdBoost = m.rallyBuffT > 0 ? 1.35 : 1;
+
+    // Ally War Creatures AI
+    for (const u of m.allies) {
+      if (u.dead) continue;
+      if (u.cd > 0) u.cd -= dt;
+      let target = null;
+      let targetIsNest = false;
+      let bestD = Infinity;
+      for (const b of Game.buildings) {
+        if (b.dead || (BUILD[b.type] && BUILD[b.type].kind === 'trap')) continue;
+        if (b.type === 'wall' && u.air) continue;
+        const dd = dist(u.x, u.y, b.x, b.y) - (b.type === 'wall' ? 0 : 120);
+        if (dd < bestD) { bestD = dd; target = b; targetIsNest = false; }
+      }
+      if (!Game.nest.dead) {
+        const dn = dist(u.x, u.y, NEST.x, NEST.y) - (target ? 0 : 200);
+        if (!target || dn < bestD - 40) { target = Game.nest; targetIsNest = true; }
+      }
+      if (!target) continue;
+      const reach = (u.ranged > 0 ? u.ranged : (targetIsNest ? 95 : 42));
+      const d = dist(u.x, u.y, target.x, target.y);
+      const wantAng = Math.atan2(target.y - u.y, target.x - u.x);
+      u.ang += angDiff(u.ang, wantAng) * Math.min(1, dt * 10);
+      if (d > reach) {
+        const step = u.speed * spdBoost * dt;
+        u.x = clamp(u.x + Math.cos(u.ang) * step, 24, W - 24);
+        u.y = clamp(u.y + Math.sin(u.ang) * step, 24, H - 24);
+        u.walk += dt * (u.speed * 0.12);
+      } else if (u.cd <= 0) {
+        u.cd = 0.85;
+        const hitDmg = u.dmg * dmgBoost;
+        target.hp -= hitDmg;
+        if (u.ranged > 0) addBeam({ x: u.x, y: u.y, h: u.air ? 48 : 22 }, { x: target.x, y: target.y, h: 32 }, 0xffb347, 0.16, 2.2);
+        else addRing(target.x, target.y, 4, 24, 0xffd36a, 0.22, 4);
+        if (target.hp <= 0 && !target.dead) {
+          target.dead = true;
+          m.destroyedTargets++;
+          if (targetIsNest) m.nestDestroyed = true;
+          else if (target.type !== 'wall') {
+            if (target.obj) target.obj.visible = false;
+            burst(target.x, target.y, 24, 18, ['#8d8a84', '#f4b43e', '#5a4a3e'], 190, 0.7);
+          } else {
+            Game.wallsDirty = true;
+          }
+          addRing(target.x, target.y, 8, targetIsNest ? 160 : 54, 0xff9a3c, 0.5, 2);
+          Audio.sfx('break_stone');
+        }
+      }
+      const def = ENEMY[u.species];
+      place(u.obj, u.x, u.y, u.air ? 48 + Math.sin(m.time * 5 + u.id) * 4 : 0);
+      u.obj.rotation.y = -u.ang + Math.PI / 2;
+      if (def) animateLegs(u.obj, u.walk, 0.35, d > reach);
+    }
+
+    // Rival defending towers + Nest guard
+    for (const b of Game.buildings) {
+      if (b.dead) continue;
+      const def = BUILD[b.type];
+      if (!def || def.kind !== 'def') continue;
+      if (b.cd > 0) b.cd -= dt;
+      if (b.cd > 0) continue;
+      const range = def.range + lvMul.rangeAdd(b.level);
+      let prey = null, bestD = Infinity;
+      for (const u of m.allies) {
+        if (u.dead || (u.air && !def.air)) continue;
+        const dd = dist(b.x, b.y, u.x, u.y);
+        if (dd <= range && dd < bestD) { bestD = dd; prey = u; }
+      }
+      if (prey) {
+        b.cd = def.rate;
+        b.ang = Math.atan2(prey.y - b.y, prey.x - b.x);
+        if (b.obj && b.obj.userData && b.obj.userData.turret) b.obj.userData.turret.rotation.y = -b.ang;
+        const tdmg = def.dmg * lvMul.dmg(b.level);
+        prey.hp -= tdmg;
+        addBeam({ x: b.x, y: b.y, h: 46 }, { x: prey.x, y: prey.y, h: prey.air ? 48 : 18 }, 0x9cf06a, 0.16, 2.0);
+        if (prey.hp <= 0) {
+          prey.dead = true;
+          prey.obj.visible = false;
+          burst(prey.x, prey.y, 16, 10, ['#9ccc55', '#ffd36a'], 120, 0.45);
+        }
+      }
+    }
+
+    // Rival Nest guard attack & Garrison soldiers
+    if (!Game.nest.dead) {
+      Game.nest.cd = Math.max(0, (Game.nest.cd || 0) - dt);
+      if (Game.nest.cd <= 0) {
+        let prey = null, bestD = Infinity;
+        for (const u of m.allies) {
+          if (u.dead) continue;
+          const dd = dist(NEST.x, NEST.y, u.x, u.y);
+          if (dd <= NestCfg.guardRange && dd < bestD) { bestD = dd; prey = u; }
+        }
+        if (prey) {
+          Game.nest.cd = NestCfg.guardRate;
+          prey.hp -= nestGuardDmg();
+          addBeam({ x: NEST.x, y: NEST.y, h: 58 }, { x: prey.x, y: prey.y, h: prey.air ? 48 : 18 }, 0xffd36a, 0.18, 2.4);
+          if (prey.hp <= 0) { prey.dead = true; prey.obj.visible = false; }
+        }
+      }
+    }
+
+    for (const d of m.defenders) {
+      if (d.dead) continue;
+      if (d.cd > 0) d.cd -= dt;
+      let prey = null, bestD = Infinity;
+      for (const u of m.allies) {
+        if (u.dead || u.air) continue;
+        const dd = dist(d.x, d.y, u.x, u.y);
+        if (dd < bestD) { bestD = dd; prey = u; }
+      }
+      if (!prey) continue;
+      d.ang = Math.atan2(prey.y - d.y, prey.x - d.x);
+      if (bestD > 36) {
+        d.x += Math.cos(d.ang) * d.speed * dt;
+        d.y += Math.sin(d.ang) * d.speed * dt;
+        d.walk += dt * 10;
+      } else if (d.cd <= 0) {
+        d.cd = 0.75;
+        prey.hp -= d.dmg;
+        if (prey.hp <= 0) { prey.dead = true; prey.obj.visible = false; }
+      }
+      place(d.obj, d.x, d.y, 0);
+      d.obj.rotation.y = -d.ang + Math.PI / 2;
+      animateLegs(d.obj, d.walk, 0.35, bestD > 36);
+    }
+
+    const c = this.counts();
+    if (c.destructionPct >= 100) this.finish('win');
+    else if (c.ally <= 0) this.finish(m.nestDestroyed || c.destructionPct >= 50 ? 'win' : 'lose');
+    else if (m.time >= this.MAX_TIME) this.finish(m.nestDestroyed || c.destructionPct >= 50 ? 'win' : 'time');
+  },
+  triggerRally() {
+    const m = this.match;
+    if (!m || m.ended || m.rallyCd > 0) return;
+    m.rallyCd = 12;
+    m.rallyBuffT = 5.0;
+    Audio.sfx('skill');
+    for (const u of m.allies) {
+      if (u.dead) continue;
+      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.2);
+      addRing(u.x, u.y, 4, 34, 0xffd36a, 0.45, u.air ? 48 : 2);
+    }
+    UI.toast('War Rally! +35% Speed & Damage + Heal');
+  },
+  triggerVolley() {
+    const m = this.match;
+    if (!m || m.ended || m.volleyCd > 0) return;
+    m.volleyCd = 15;
+    Audio.sfx('pulse');
+    let tx = NEST.x, ty = NEST.y;
+    for (const b of Game.buildings) {
+      if (!b.dead && BUILD[b.type] && BUILD[b.type].kind === 'def') { tx = b.x; ty = b.y; break; }
+    }
+    addRing(tx, ty, 12, 160, 0x9ccc55, 0.7, 4);
+    burst(tx, ty, 30, 32, ['#9ccc55', '#ffd36a', '#fff1b8'], 240, 0.9, { glow: true });
+    const vDmg = Math.round(280 + DualArmy.warPower(true, Game) * 0.25);
+    for (const b of Game.buildings) {
+      if (b.dead || (BUILD[b.type] && BUILD[b.type].kind === 'trap')) continue;
+      if (dist(tx, ty, b.x, b.y) <= 160) {
+        b.hp -= vDmg;
+        if (b.hp <= 0) {
+          b.dead = true;
+          m.destroyedTargets++;
+          if (b.type === 'wall') Game.wallsDirty = true;
+          else if (b.obj) b.obj.visible = false;
+        }
+      }
+    }
+    if (!Game.nest.dead && dist(tx, ty, NEST.x, NEST.y) <= 160) {
+      Game.nest.hp -= vDmg;
+      if (Game.nest.hp <= 0) { Game.nest.dead = true; m.destroyedTargets++; m.nestDestroyed = true; }
+    }
+    UI.toast('Swarm Volley launched!');
+  },
+  retreat() {
+    if (!this.match || this.match.ended) return;
+    this.finish('retreat');
+  },
+  finish(reason) {
+    const m = this.match;
+    if (!m || m.ended) return;
+    m.ended = true;
+    const c = this.counts();
+    const won = reason !== 'retreat' && (m.nestDestroyed || c.destructionPct >= 50);
+    const losses = {};
+    const surviving = {};
+    for (const sp of CreatureUnlockCfg.order) { initialCountCheck: {
+      const init = m.initialAlly[sp] || 0;
+      if (!init) break initialCountCheck;
+      surviving[sp] = 0;
+    } }
+    for (const u of m.allies) {
+      if (!u.dead) surviving[u.species] = (surviving[u.species] || 0) + 1;
+    }
+    let totalLost = 0;
+    for (const sp of CreatureUnlockCfg.order) {
+      const init = m.initialAlly[sp] || 0;
+      if (!init) continue;
+      const surv = surviving[sp] || 0;
+      const lost = Math.max(0, init - surv);
+      losses[sp] = lost;
+      totalLost += lost;
+    }
+    const lootScale = won ? Math.max(0.5, c.destructionPct / 100) : Math.max(0.15, (c.destructionPct / 100) * 0.45);
+    const coinsEarned = Math.round(m.rival.rewardCoins * lootScale);
+    const delta = won ? Math.round(14 + c.stars * 6) : -Math.max(4, Math.round(10 - c.stars * 2));
+    PvPArena.ensureState(Game);
+    Game.pvp.rating = Math.max(400, (Game.pvp.rating || 1000) + delta);
+    if (won) Game.pvp.wins++; else Game.pvp.losses++;
+
+    // Restore player coins & apply loot/losses onto real backup state before exit
+    if (this._savedBase) {
+      this._savedBase.coins += coinsEarned;
+      Game.coins = this._savedBase.coins;
+    } else {
+      Game.coins += coinsEarned;
+    }
+    DualArmy.applyPvPLosses(losses);
+    grantProfileXP(won ? 65 + c.stars * 20 : 25);
+    Audio.sfx(won ? 'win' : 'lose');
+
+    if (window.RootholdCloud && CloudSync.isSignedIn() && m.rival.uid) {
+      void window.RootholdCloud.recordRaidReport({
+        defenderUid: m.rival.uid,
+        defenderName: m.rival.name,
+        defenderPlatform: m.rival.platform || 'web',
+        defenderNestLevel: m.rival.nestLevel || 1,
+        won,
+        destructionPct: c.destructionPct,
+        stars: c.stars,
+        coinsLooted: coinsEarned,
+        ratingDelta: delta,
+        durationSec: Math.round(m.time),
+        attackerName: (Game.profile && Game.profile.name) || 'Sovereign',
+      }).catch(() => {});
+    }
+
+    Platform.gameplayStop();
+    if (typeof UIShell !== 'undefined') {
+      UIShell.showPvPResult({
+        won,
+        reason,
+        stars: c.stars,
+        destructionPct: c.destructionPct,
+        nestDestroyed: m.nestDestroyed,
+        duration: Math.round(m.time),
+        coinsEarned,
+        delta,
+        rating: Game.pvp.rating,
+        totalInit: m.totalInit,
+        totalLost,
+        initialAlly: m.initialAlly,
+        surviving,
+        losses,
+        rival: m.rival,
+      });
+    }
+  },
+  exitArena(nextWar = false) {
+    if ($('pvp-result')) $('pvp-result').classList.add('hidden');
+    this._cleanupMatchMeshes();
+    this.match = null;
+    this._restoreBaseBackup();
+    saveGame();
+    if (nextWar) {
+      setTimeout(() => { void this.startDirectWarMatch(); }, 220);
+    }
   },
 };
 
@@ -5452,9 +6628,9 @@ const SkinPreview = {
     if (this.r) return;
     const cv = $('skin-preview-canvas');
     if (!cv) return;
-    const r = new T3.WebGLRenderer({ canvas: cv, antialias: !IS_MOBILE, alpha: true });
+    const r = new T3.WebGLRenderer({ canvas: cv, antialias: isMobile ? false : !IS_MOBILE, alpha: true });
     r.setSize(380, 270, false);
-    r.setPixelRatio(IS_MOBILE ? Math.min(1.25, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1));
+    r.setPixelRatio(isMobile ? 1.2 : IS_MOBILE ? Math.min(1.25, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1));
     r.toneMapping = T3.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.25;
     r.outputColorSpace = T3.SRGBColorSpace;
@@ -6022,12 +7198,17 @@ const Loading = {
   // show the kingdom while the base loads, then reveal the game
   run(work, ms = 1900) {
     this.open(); Home.hide();
-    const t0 = performance.now(); let did = false;
+    const t0 = performance.now(); let did = false; let workDone = false;
     const tick = () => {
       const k = Math.min(1, (performance.now() - t0) / ms);
-      this.set(k * 100);
-      if (!did && k > 0.55) { did = true; try { work(); } catch (e) { console.error(e); } }
-      if (k < 1) requestAnimationFrame(tick); else setTimeout(() => this.close(), 150);
+      this.set(workDone ? k * 100 : Math.min(92, k * 100));
+      if (!did && k > 0.45) {
+        did = true;
+        try {
+          Promise.resolve(work()).catch((e) => console.error(e)).finally(() => { workDone = true; });
+        } catch (e) { console.error(e); workDone = true; }
+      }
+      if (k < 1 || !workDone) requestAnimationFrame(tick); else { this.set(100); setTimeout(() => this.close(), 150); }
     };
     requestAnimationFrame(tick);
   },
@@ -6184,8 +7365,49 @@ const Quality = { level: (IS_IOS && IS_CRAZY) ? 0 : (IS_MOBILE ? 1 : 2), slow: 0
 const coinSpan = '<span class="coin-ico"></span>';
 const UI = {
   shopTab: 'defense', panelFor: null, toastT: null, bannerT: null, confirmCb: null, settingsFrom: 'menu',
+  selectedBattleMode: 'colony',
+  setBattleMode(mode) {
+    this.selectedBattleMode = mode === 'war' ? 'war' : 'colony';
+    Game.selectedBattleMode = this.selectedBattleMode;
+    this.refreshBattleModeSwitch();
+    queueSave();
+  },
+  refreshBattleModeSwitch() {
+    const sw = $('battle-mode-switch');
+    const isWar = (this.selectedBattleMode || Game.selectedBattleMode) === 'war';
+    if ($('bm-sel-colony')) $('bm-sel-colony').classList.toggle('on', !isWar);
+    if ($('bm-sel-war')) $('bm-sel-war').classList.toggle('on', isWar);
+    if (sw) sw.classList.toggle('hidden', Game.mode !== 'build');
+    const lbl = document.querySelector('#btn-battle .bb-label');
+    if (lbl) lbl.textContent = isWar ? 'Attack War' : 'Start Battle';
+    if ($('battle-btn-sub')) {
+      if (isWar) {
+        const owned = DualArmy.totalOwnedUnits(Game);
+        $('battle-btn-sub').textContent = owned > 0 ? `War · ${owned} Creatures` : 'Buy War Army first';
+      } else {
+        const boss = BattleCfg.bosses(Game.battle).length > 0;
+        $('battle-btn-sub').textContent = boss ? `Battle ${Game.battle} · Boss` : `Battle ${Game.battle}`;
+      }
+    }
+  },
+  launchSelectedBattle() {
+    if (Game.mode !== 'build') return;
+    if ((this.selectedBattleMode || Game.selectedBattleMode) === 'war') {
+      void PvPArena.startDirectWarMatch();
+    } else {
+      startBattle();
+    }
+  },
+  closeAllOverlays(exceptId = null) {
+    if (exceptId !== 'panel') this.closePanel();
+    if (exceptId !== 'shop') this.closeShop();
+    ['daily', 'colony', 'story', 'quests', 'skins'].forEach((id) => {
+      if (id !== exceptId && $(id)) $(id).classList.add('hidden');
+    });
+    if (typeof UIShell !== 'undefined' && UIShell.closeAllModals) UIShell.closeAllModals(exceptId);
+  },
   init() {
-    $('btn-shop').onclick = () => { Audio.markActivated(); Audio.init(); Audio.sfx('click'); this.openShop(); };
+    if ($('btn-shop')) $('btn-shop').onclick = () => { Audio.markActivated(); Audio.init(); Audio.sfx('click'); this.openShop(); };
     $('shop-close').onclick = () => { if (!CrazyAds._pending) this.closeShop(); };
     const unlock = () => { Audio.markActivated(); Audio.init(); Audio.resume(); };
     document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
@@ -6199,11 +7421,13 @@ const UI = {
     $('btn-settings').onclick = () => { Audio.init(); if (Game.mode !== 'menu') { Game.paused = true; this.openSettings('game'); } else this.openSettings('menu'); };
     $('nest-box').onclick = () => selectNest();
     $('btn-nest').onclick = () => { if (Game.mode !== 'build') return; if (Game.selected === Game.nest) upgradeNest(); else selectNest(); };
-    $('btn-battle').onclick = () => { Audio.init(); startBattle(); };
+    if ($('bm-sel-colony')) $('bm-sel-colony').onclick = () => { Audio.init(); Audio.sfx('click'); this.setBattleMode('colony'); };
+    if ($('bm-sel-war')) $('bm-sel-war').onclick = () => { Audio.init(); Audio.sfx('click'); this.setBattleMode('war'); };
+    $('btn-battle').onclick = () => { Audio.init(); this.launchSelectedBattle(); };
     $('btn-pulse').onclick = () => triggerPulse();
     $('chip-cancel').onclick = () => cancelPlacing();
     $('p-close').onclick = () => this.closePanel();
-    $('btn-colony').onclick = () => { Audio.init(); Audio.sfx('click'); this.openColony(); };
+    if ($('btn-colony')) $('btn-colony').onclick = () => { Audio.init(); Audio.sfx('click'); this.openColony(); };
     $('btn-daily').onclick = () => { Audio.init(); Daily.open(); };
     $('daily-claim').onclick = () => { if (!CrazyAds._pending) Daily.claim(1); };
     $('daily-ad').onclick = () => { Audio.init(); CrazyAds.claimDailyDouble(); };
@@ -6212,8 +7436,8 @@ const UI = {
     $('btn-shop-ad').onclick = () => { Audio.init(); CrazyAds.claimShopReward(); };
     $('btn-result-ad').onclick = () => { Audio.init(); CrazyAds.claimResultReward(); };
     Platform.onAdStateChange(() => CrazyAds.refreshAdUI());
-    $('colony-close').onclick = () => { $('colony').classList.add('hidden'); Platform.syncGameplay(); };
-    $('colony').addEventListener('pointerdown', (e) => { if (e.target.id === 'colony') { $('colony').classList.add('hidden'); Platform.syncGameplay(); } });
+    $('colony-close').onclick = () => { $('colony').classList.add('hidden'); if (typeof UIShell !== 'undefined') UIShell.syncRightHud(); Platform.syncGameplay(); };
+    $('colony').addEventListener('pointerdown', (e) => { if (e.target.id === 'colony') { $('colony').classList.add('hidden'); if (typeof UIShell !== 'undefined') UIShell.syncRightHud(); Platform.syncGameplay(); } });
     $('advisor').onclick = () => { if (!Advisor.isTouring()) Advisor.hide(); };
     if ($('adv-skip')) $('adv-skip').onclick = (e) => { e.stopPropagation(); Audio.sfx('click'); Advisor.skipTutorial(); };
     if ($('adv-next')) $('adv-next').onclick = (e) => { e.stopPropagation(); Audio.sfx('click'); Advisor.nextTutorial(); };
@@ -6228,7 +7452,7 @@ const UI = {
       if (Game.mode === 'battle') UI.toast(`${d.ico} ${d.season} (${d.name}): ${d.note} · ${Weather.left} battle${Weather.left === 1 ? '' : 's'} left`);
       else UI.toast(`☀ Build mode is always daytime. Next battle: ${d.ico} ${d.season} (${d.name}) — ${d.note}`);
     };
-    $('btn-skins').onclick = () => { Audio.init(); SkinsUI.open(); };
+    if ($('btn-skins')) $('btn-skins').onclick = () => { Audio.init(); SkinsUI.open(); };
     $('skins-close').onclick = () => SkinsUI.close();
     $('skins').addEventListener('pointerdown', (e) => { if (e.target.id === 'skins') SkinsUI.close(); });
     $('skins-tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { SkinsUI.tab = b.dataset.stab; SkinsUI.view = 'art'; Audio.sfx('click'); SkinsUI.render(); }; });
@@ -6252,6 +7476,11 @@ const UI = {
     this.questsEdges = this.bindScroll($('quests-list'));
     this.skinsEdges = this.bindScroll($('skins-grid'));
     this.colonyEdges = this.bindScroll($('colony-grid'));
+    this.notifEdges = this.bindScroll($('notif-list'));
+    this.creaturesEdges = this.bindScroll($('creatures-grid'));
+    this.armyBarracksEdges = this.bindScroll($('army-barracks-grid'));
+    this.pvpRivalsEdges = this.bindScroll($('pvp-rivals-grid'));
+    this.pvpRaidsEdges = this.bindScroll($('pvp-raids-list'));
     // menu
     $('btn-new').onclick = () => { Audio.init(); Audio.sfx('click'); tryLockLandscape(); if (readSave()) this.confirm('Start a new kingdom?', 'Your saved base will be replaced.', () => Loading.run(newGame)); else Loading.run(newGame); };
     $('btn-continue').onclick = () => { Audio.init(); Audio.sfx('click'); tryLockLandscape(); Loading.run(continueGame); };
@@ -6323,6 +7552,8 @@ const UI = {
     // tabs
     $('shop-tabs').innerHTML = SHOP_TABS.map((t) => `<button data-tab="${t.key}">${t.label}</button>`).join('');
     $('shop-tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { this.shopTab = b.dataset.tab; Audio.sfx('tab'); this.renderShop(); Tutorial.reposition(); }; });
+    if (typeof UIShell !== 'undefined' && UIShell.init) UIShell.init();
+    CloudSync.hookAuth();
   },
   syncSettings() {
     $('set-music').value = Math.round(Settings.music * 100); $('set-sfx').value = Math.round(Settings.sfx * 100);
@@ -6356,7 +7587,10 @@ const UI = {
     }, { passive: true });
     return edges;
   },
-  anyModal() { return ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'menu', 'goodbye'].some((id) => !$(id).classList.contains('hidden')); },
+  anyModal() {
+    return ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'menu', 'goodbye', 'notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result']
+      .some((id) => $(id) && !$(id).classList.contains('hidden'));
+  },
   confirm(title, text, cb) { $('confirm-title').textContent = title; $('confirm-text').textContent = text; this.confirmCb = cb; $('confirm').classList.remove('hidden'); },
   refreshCoins(bump) {
     const el = $('r-coins'); el.textContent = fmt(Game.coins);
@@ -6385,10 +7619,10 @@ const UI = {
     const f = N.hp / N.maxHp; $('heart-fill').style.width = `${clamp(f, 0, 1) * 100}%`; $('heart-fill').classList.toggle('low', f < 0.35);
   },
   refreshAll() {
-    const build = Game.mode === 'build', battle = Game.mode === 'battle';
+    const build = Game.mode === 'build', battle = Game.mode === 'battle', pvp = Game.mode === 'pvp';
     this.refreshCoins(false); this.refreshHeart(); this.refreshPower();
-    $('btn-colony').classList.toggle('hidden', !build);
-    $('btn-skins').classList.toggle('hidden', !build);
+    if ($('btn-colony')) $('btn-colony').classList.toggle('hidden', !build);
+    if ($('btn-skins')) $('btn-skins').classList.toggle('hidden', !build);
     $('btn-quests').classList.toggle('hidden', !build);
     $('btn-story').classList.toggle('hidden', !build);
     $('btn-daily').classList.toggle('hidden', !build);
@@ -6396,19 +7630,26 @@ const UI = {
     $('wave-num').textContent = Game.battle;
     $('btn-battle').classList.toggle('hidden', !build);
     $('btn-battle').classList.add('ready');
-    const boss = BattleCfg.bosses(Game.battle).length > 0;
-    $('battle-btn-sub').textContent = boss ? `Battle ${Game.battle} · Boss` : `Battle ${Game.battle}`;
+    this.refreshBattleModeSwitch();
     $('btn-pulse').classList.toggle('hidden', !battle || Game.nest.level < SKILL_UNLOCK.pulse);
     $('btn-skill-queen').classList.toggle('hidden', !battle || Game.nest.level < SKILL_UNLOCK.queen);
     $('btn-skill-soldier').classList.toggle('hidden', !battle || (Game.ants.soldier <= 0 && countOf('barracks') <= 0));
     $('btn-skill-leader').classList.toggle('hidden', !battle || Game.ants.leader <= 0);
     $('battle-info').classList.toggle('hidden', !battle);
-    $('btn-shop').classList.toggle('hidden', !build);
+    if ($('pvp-hud')) $('pvp-hud').classList.toggle('hidden', !pvp);
+    if ($('pvp-bar')) $('pvp-bar').classList.toggle('hidden', !pvp);
+    if ($('btn-shop')) $('btn-shop').classList.toggle('hidden', !build);
+    if ($('btn-nest')) $('btn-nest').classList.toggle('hidden', pvp);
     $('mode-tag').classList.toggle('hidden', !build || !!Game.placing);
     document.body.classList.toggle('mode-battle', battle);
+    document.body.classList.toggle('mode-pvp', pvp);
     document.body.classList.toggle('mode-place', build && !!Game.placing);
     this.refreshChip();
     this.refreshRaiders();
+    if (typeof UIShell !== 'undefined') {
+      UIShell.refreshHUD();
+      UIShell.syncRightHud();
+    }
     Advisor.syncTutHighlight();
   },
   refreshPower() { Game.power = kingdomPower(); $('power-num').textContent = fmt(Game.power); },
@@ -6714,9 +7955,9 @@ function toggleSpeed() { Game.speed = Game.speed === 1 ? 2 : Game.speed === 2 ? 
 function applyQualitySetting() {
   const q = Settings.quality;
   Quality.level = q === 'low' ? 0 : (q === 'high' ? 2 : ((IS_IOS && IS_CRAZY) ? 0 : (IS_MOBILE ? 1 : 2))); Quality.slow = 0;
-  sun.castShadow = Quality.level > 0;
-  renderer.shadowMap.enabled = Quality.level > 0;
-  PART.mesh.castShadow = Quality.level === 2;
+  sun.castShadow = !isMobile && Quality.level > 0;
+  renderer.shadowMap.enabled = !isMobile && Quality.level > 0;
+  PART.mesh.castShadow = !isMobile && Quality.level === 2;
   const ms = IS_MOBILE ? (Quality.level === 2 ? 768 : 512) : (Quality.level === 2 ? 2048 : 1024);
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (typeof Weather !== 'undefined') Weather.syncDensity();
@@ -6912,11 +8153,16 @@ window.addEventListener('keydown', (ev) => {
   if (code === 'Escape' || k === 'escape') {
     if (!$('confirm').classList.contains('hidden')) { $('confirm-no').click(); return; }
     if (!$('daily').classList.contains('hidden')) { Daily.close(); return; }
+    if ($('notifications') && !$('notifications').classList.contains('hidden')) { UI.closeAllOverlays(); return; }
+    if ($('battle-modes') && !$('battle-modes').classList.contains('hidden')) { UI.closeAllOverlays(); return; }
+    if ($('creatures') && !$('creatures').classList.contains('hidden')) { UI.closeAllOverlays(); return; }
+    if ($('army-hub') && !$('army-hub').classList.contains('hidden')) { UI.closeAllOverlays(); Advisor.syncTutHighlight(); return; }
+    if ($('pvp-arena') && !$('pvp-arena').classList.contains('hidden')) { UI.closeAllOverlays(); return; }
     if (!$('story').classList.contains('hidden')) { $('story').classList.add('hidden'); Platform.syncGameplay(); return; }
     if (!$('quests').classList.contains('hidden')) { $('quests').classList.add('hidden'); Platform.syncGameplay(); return; }
     if (!$('skins').classList.contains('hidden')) { SkinsUI.close(); return; }
     if (!$('shop').classList.contains('hidden')) { UI.closeShop(); return; }
-    if (!$('colony').classList.contains('hidden')) { $('colony').classList.add('hidden'); Platform.syncGameplay(); return; }
+    if (!$('colony').classList.contains('hidden')) { $('colony').classList.add('hidden'); if (typeof UIShell !== 'undefined') UIShell.syncRightHud(); Platform.syncGameplay(); return; }
     if (!$('settings').classList.contains('hidden')) { $('set-done').click(); return; }
     if (!$('controls').classList.contains('hidden')) { $('controls-done').click(); return; }
     if (!$('pause').classList.contains('hidden')) { UI.closePause(); return; }
@@ -6931,7 +8177,7 @@ window.addEventListener('keydown', (ev) => {
   }
   if (Game.mode === 'menu' || UI.anyModal()) {
     if ((code === 'KeyB' || k === 'b') && !$('shop').classList.contains('hidden')) UI.closeShop();
-    if ((code === 'KeyC' || k === 'c') && !$('colony').classList.contains('hidden')) { $('colony').classList.add('hidden'); Platform.syncGameplay(); }
+    if ((code === 'KeyC' || k === 'c') && !$('colony').classList.contains('hidden')) { $('colony').classList.add('hidden'); if (typeof UIShell !== 'undefined') UIShell.syncRightHud(); Platform.syncGameplay(); }
     if ((code === 'KeyK' || k === 'k') && !$('skins').classList.contains('hidden')) SkinsUI.close();
     if ((code === 'KeyJ' || k === 'j') && !$('quests').classList.contains('hidden')) { $('quests').classList.add('hidden'); Platform.syncGameplay(); }
     if ((code === 'KeyL' || k === 'l') && !$('story').classList.contains('hidden')) { $('story').classList.add('hidden'); Platform.syncGameplay(); }
@@ -6948,12 +8194,12 @@ window.addEventListener('keydown', (ev) => {
     if (!(ev.target && ev.target.tagName === 'BUTTON')) {
       ev.preventDefault();
       if (Game.mode === 'build' && Advisor.isTouring()) Advisor.nextTutorial();
-      else if (Game.mode === 'build') startBattle();
+      else if (Game.mode === 'build') UI.launchSelectedBattle();
     }
   }
   else if (code === 'ArrowRight' && Game.mode === 'build' && Advisor.isTouring()) { ev.preventDefault(); Advisor.nextTutorial(); }
-  else if (code === 'Digit1' || code === 'Numpad1' || k === '1') triggerHeroSkill('soldier');
-  else if (code === 'Digit2' || code === 'Numpad2' || k === '2') triggerHeroSkill('leader');
+  else if (code === 'Digit1' || code === 'Numpad1' || k === '1') { if (Game.mode === 'pvp') PvPArena.triggerRally(); else triggerHeroSkill('soldier'); }
+  else if (code === 'Digit2' || code === 'Numpad2' || k === '2') { if (Game.mode === 'pvp') PvPArena.triggerVolley(); else triggerHeroSkill('leader'); }
   else if (code === 'Digit3' || code === 'Numpad3' || k === '3') triggerHeroSkill('queen');
   else if (code === 'KeyQ' || k === 'q') triggerPulse();
   else if (code === 'KeyT' || k === 't') toggleSpeed();
@@ -6981,8 +8227,8 @@ function clearWorld() {
   $('btn-speed').textContent = '1×';
   clearGhost();
 }
-function loadWorld(d) {
-  ensureWorldInit();
+async function loadWorld(d) {
+  await ensureWorldInit();
   clearWorld();
   if (IS_MOBILE && typeof LeafTransitionController !== 'undefined') {
     setTimeout(() => LeafTransitionController.warmUp(), 3500);
@@ -7005,18 +8251,29 @@ function loadWorld(d) {
   Game.storySeen = Object.assign({}, d && d.storySeen ? d.storySeen : {});
   Game.weekly = d && d.weekly ? Object.assign({}, d.weekly) : { week: Leaderboard.getWeekKey(), bestPower: 0, wins: 0, bosses: 0 };
   Game.daily = d && d.daily ? Object.assign({}, d.daily) : null;
+  Game.profile = d && d.profile ? Object.assign({ level: 1, xp: 0, name: 'Sovereign' }, d.profile) : { level: Math.max(1, 1 + Math.floor(((d ? d.nest : 1) - 1) / 3)), xp: 0, name: 'Sovereign' };
+  Game.army = d && d.army ? Object.assign({ pvpTroops: {}, unitLevels: {}, formation: 'wedge' }, d.army) : { pvpTroops: {}, unitLevels: {}, formation: 'wedge' };
+  Game.pvp = d && d.pvp ? Object.assign({ rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] }, d.pvp, { rivals: [] }) : { rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] };
+  Game.selectedBattleMode = d && d.selectedBattleMode === 'war' ? 'war' : 'colony';
+  UI.selectedBattleMode = Game.selectedBattleMode;
+  DualArmy.ensureState(Game);
+  PvPArena.ensureState(Game);
   Advisor.seen = d && d.tips ? d.tips : {}; Advisor.tut = d ? (d.tut ?? 99) : -1; Advisor.queue = [];
   Game.nest = makeNest(d ? clamp(d.nest, 1, MAX_NEST) : 1);
   applyNestStats();
   rebuildNest(true); refreshBuildArea(); Jungle.finishClear(true); Jungle.setHalf(NestCfg.buildHalf(Game.nest.level), false);
   rebuildOcc();
-  if (d) for (const [type, gx, gy, level, stored] of d.b) {
-    if (!BUILD[type]) continue;
-    const b = placeBuilding(type, gx, gy, { free: true, silent: true });
-    if (!b) continue;
-    b.level = clamp(level | 0, 1, type === 'wall' ? 12 : 10); b.stored = stored || 0;
-    b.hp = 0; b.maxHp = 1; applyLevelStats(b); b.hp = b.maxHp;
-    if (type !== 'wall') setBuildingModel(b);
+  if (d && Array.isArray(d.b)) {
+    let spawned = 0;
+    for (const [type, gx, gy, level, stored] of d.b) {
+      if (!BUILD[type]) continue;
+      const b = placeBuilding(type, gx, gy, { free: true, silent: true });
+      if (!b) continue;
+      b.level = clamp(level | 0, 1, type === 'wall' ? 12 : 10); b.stored = stored || 0;
+      b.hp = 0; b.maxHp = 1; applyLevelStats(b); b.hp = b.maxHp;
+      if (type !== 'wall') setBuildingModel(b);
+      if (++spawned % 8 === 0) await _yieldStartup();
+    }
   }
   Game.wallsDirty = true;
   syncWorkers(); setupMoundAnts(); syncHeroes(); syncQueenPortrait(); computeBuffs();
@@ -7031,26 +8288,27 @@ function loadWorld(d) {
   Audio.init();
   afterPowerChange();
   syncVisuals(); if (!webglLost) renderer.render(scene, camera);
+  CloudSync.queuePublish(1500);
   setTimeout(() => Advisor.tick(), 2600);
   Daily.maybeAuto();
 }
-function newGame() {
+async function newGame() {
   Store.del(SAVE_KEY);
-  loadWorld(null);
+  await loadWorld(null);
   saveGame();
   setTimeout(() => UI.banner('Build Mode', 'Open the Shop, place defenses, then press Start Battle'), 1050);
   Advisor.tut = -1;
 }
-function continueGame() {
-  const d = readSave(); if (!d) { newGame(); return; }
-  loadWorld(d);
+async function continueGame() {
+  const d = readSave(); if (!d) { await newGame(); return; }
+  await loadWorld(d);
   UI.banner(`Nest Level ${Game.nest.level}`, `Next up: Battle ${Game.battle}`);
 }
 function showMenu() {
   Game.mode = 'menu'; Game.paused = false;
-  document.body.classList.remove('mode-battle', 'mode-place', 'grabbing');
-  ['hud', 'bottombar', 'panel', 'mode-tag'].forEach((id) => $(id).classList.add('hidden'));
-  ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm'].forEach((id) => $(id).classList.add('hidden'));
+  document.body.classList.remove('mode-battle', 'mode-pvp', 'mode-place', 'grabbing');
+  ['hud', 'bottombar', 'panel', 'mode-tag', 'hub-wrap', 'right-hud', 'battle-mode-switch', 'pvp-hud', 'pvp-bar'].forEach((id) => $(id) && $(id).classList.add('hidden'));
+  ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result'].forEach((id) => $(id) && $(id).classList.add('hidden'));
   Advisor.clear();
   const d = readSave();
   $('btn-continue').classList.toggle('hidden', !d);
@@ -7067,7 +8325,13 @@ function toMainMenu() {
   CrazyAds.resRewardClaimed = false;
   CrazyAds.refreshAdUI();
   Advisor.syncTutHighlight();
-  if (Game.mode === 'battle' || Game.mode === 'result') { restoreBase(); }
+  if (Game.mode === 'pvp') {
+    PvPArena._cleanupMatchMeshes();
+    PvPArena.match = null;
+    PvPArena._restoreBaseBackup();
+  } else if (Game.mode === 'battle' || Game.mode === 'result') {
+    restoreBase();
+  }
   saveGame();
   showMenu();
 }
@@ -7082,7 +8346,7 @@ function quitGame() {
 /* 18. Main loop                                                        */
 /* ------------------------------------------------------------------ */
 function render() {
-  if (webglLost) return;
+  if (webglLost || _booting || !_worldInited) return;
   if (Game.mode === 'menu' || Loading.shown) return;
   if ($('rotate') && !$('rotate').classList.contains('hidden')) return;
   if (IS_MOBILE && typeof SkinPreview !== 'undefined' && SkinPreview.active) return;
@@ -7098,7 +8362,7 @@ function shouldRenderFrame(now) {
   if (_mobWasDim && !dim) _mobRenderAt = 0;
   _mobWasDim = dim;
   const panning = !!(Game.placing || Math.abs(Cam.tx - Cam.x) > 0.8 || Math.abs(Cam.tz - Cam.z) > 0.8 || Math.abs(Cam.fit * Cam.user - Cam.zoom) > 0.005);
-  const minMs = dim ? 480 : (Game.mode === 'battle' || panning ? 26 : 40);
+  const minMs = dim ? 480 : (Game.mode === 'battle' || Game.mode === 'pvp' || panning ? 26 : 40);
   if ((now - _mobRenderAt) < minMs) return false;
   _mobRenderAt = now;
   return true;
@@ -7109,7 +8373,7 @@ function frame(now) {
     acc += dt * FX.step(dt);
     let steps = 0;
     while (acc >= STEP && steps < 12) {
-      const n = Game.paused ? 1 : Game.mode === 'battle' ? Game.speed : 1;
+      const n = Game.paused ? 1 : (Game.mode === 'battle' || Game.mode === 'pvp') ? Game.speed : 1;
       for (let i = 0; i < n; i++) update(STEP);
       acc -= STEP; steps++;
     }
@@ -7128,8 +8392,8 @@ function adaptQuality(fps) {
   Quality.slow = fps < 38 ? Quality.slow + 1 : Math.max(0, Quality.slow - 1);
   if (Quality.slow >= 6 && Quality.level > 0) {
     Quality.slow = 0; Quality.level--;
-    if (Quality.level === 1) { const ms1 = IS_MOBILE ? 512 : 1024; sun.shadow.mapSize.set(ms1, ms1); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-    if (Quality.level === 0) { sun.castShadow = false; renderer.shadowMap.enabled = false; PART.mesh.castShadow = false; }
+    if (Quality.level === 1 && !isMobile) { const ms1 = IS_MOBILE ? 512 : 1024; sun.shadow.mapSize.set(ms1, ms1); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    if (Quality.level === 0 || isMobile) { sun.castShadow = false; renderer.shadowMap.enabled = false; PART.mesh.castShadow = false; }
     if (typeof Weather !== 'undefined') Weather.syncDensity();
     resize();
   }
@@ -7140,6 +8404,7 @@ function tickHud() {
   UI.refreshHeart();
   advT += 0.12; if (advT > 1.5) { advT = 0; Advisor.tick(); }
   if (Game.mode === 'build' && Advisor.isTouring()) Advisor.syncTutHighlight();
+  if (Game.mode === 'pvp' && typeof UIShell !== 'undefined' && UIShell.refreshPvPHud) UIShell.refreshPvPHud();
   if (Game.mode === 'battle') {
     UI.refreshRaiders();
     const pct = Game.pulseCd > 0 ? (1 - Game.pulseCd / Math.max(15, PULSE_CD * (1 - 0.12 * (Game.buffs.pulse || 0)))) * 100 : 100;
@@ -7169,7 +8434,7 @@ window.render_game_to_text = () => JSON.stringify({
   coords: 'ground 1600x1600, origin top-left, x right, y toward camera; cells of 40',
   mode: Game.mode, paused: Game.paused, battle: Game.battle, coins: Math.floor(Game.coins),
   nest: { level: Game.nest.level, royal: Game.royal, hp: Math.ceil(Game.nest.hp), maxHp: Game.nest.maxHp, upCost: nestUpCost(), buildHalf: NestCfg.buildHalf(Game.nest.level), soldiers: Game.nest.soldiers.length },
-  ants: Game.ants, power: kingdomPower(), hero: Game.hero ? { hp: Math.ceil(Game.hero.hp), dead: Game.hero.dead } : null, queen: !!Game.queen,
+  ants: Game.ants, army: Game.army, power: kingdomPower(), hero: Game.hero ? { hp: Math.ceil(Game.hero.hp), dead: Game.hero.dead } : null, queen: !!Game.queen,
   placing: Game.placing ? (Game.placing.move ? `move:${Game.placing.move.type}` : Game.placing.type) : null,
   ghost: Game.ghost.visible ? { gx: Game.ghost.gx, gy: Game.ghost.gy, ok: Game.ghost.ok, why: Game.ghost.why } : null,
   selected: Game.selected === Game.nest ? 'nest' : Game.selected ? { type: Game.selected.type, level: Game.selected.level } : null,
@@ -7181,7 +8446,7 @@ window.render_game_to_text = () => JSON.stringify({
   toSpawn: Game.spawnQueue.length, pulseCd: +Game.pulseCd.toFixed(1), stats: Game.stats,
 });
 window.advanceTime = (ms, skipRender) => { const steps = Math.max(1, Math.round(ms / (1000 / 60))); for (let i = 0; i < steps; i++) update(STEP); if (!skipRender) render(); };
-window.__roothold = { Game, BUILD, NestCfg, BattleCfg, ENEMY, WALL_TIERS, WallCfg, placeBuilding, startBattle, upgradeNest, upgradeBuilding, upgradeAllWalls, collectFarm, triggerPulse, triggerHeroSkill, restoreBase, endBattle, validatePlacement, canBuildType, limitOf, toScreen, newGame, continueGame, finishAllJobs, selectBuildType, UI, Cam, countOf, upgradeCost, maxLevelOf, upgradeAnt, kingdomPower, Advisor, Jungle, ANTS, makeBattle, Weather, SkinsUI, SkinPreview, Quests, Story, Leaderboard, Platform, CrazyAds, LeafTransitionController: typeof LeafTransitionController !== 'undefined' ? LeafTransitionController : null };
+window.__roothold = { Game, BUILD, NestCfg, BattleCfg, ENEMY, WALL_TIERS, WallCfg, placeBuilding, startBattle, upgradeNest, upgradeBuilding, upgradeAllWalls, collectFarm, triggerPulse, triggerHeroSkill, restoreBase, endBattle, validatePlacement, canBuildType, limitOf, toScreen, newGame, continueGame, finishAllJobs, selectBuildType, UI, Cam, countOf, upgradeCost, maxLevelOf, upgradeAnt, kingdomPower, Advisor, Jungle, ANTS, DualArmy, DualArmyCfg, TroopCapCfg, CreatureUnlockCfg, PvPArena, CloudSync, makeBattle, Weather, SkinsUI, SkinPreview, Quests, Story, Leaderboard, Platform, CrazyAds, LeafTransitionController: typeof LeafTransitionController !== 'undefined' ? LeafTransitionController : null };
 
 /* ------------------------------------------------------------------ */
 /* 20. Boot                                                             */
@@ -7217,7 +8482,7 @@ function checkRotate() {
   $('rotate').classList.toggle('hidden', !portrait);
   if (portrait) {
     resetPointerState();
-    if (typeof Game !== 'undefined' && Game.mode === 'battle' && !Game.paused && !Platform.adBusy) {
+    if (typeof Game !== 'undefined' && (Game.mode === 'battle' || Game.mode === 'pvp') && !Game.paused && !Platform.adBusy) {
       Game._rotatePaused = true;
       Game.paused = true;
       Platform.syncGameplay();
@@ -7235,11 +8500,13 @@ function handleViewportChange() {
   if (typeof Tutorial !== 'undefined') Tutorial.reposition();
 }
 let _worldInited = false, _groundImg = null;
-function ensureWorldInit() {
+async function ensureWorldInit() {
   if (_worldInited) return;
   _worldInited = true;
   buildGround(_groundImg || null);
+  await _yieldStartup();
   buildDecor();
+  await _yieldStartup();
   WallRender.init();
   applyQualitySetting();
 }
@@ -7262,7 +8529,7 @@ function ensureWorldInit() {
     const hsp = $('home-sparks');
     if (hsp) { hsp.width = 1; hsp.height = 1; }
   } else {
-    ensureWorldInit();
+    await ensureWorldInit();
     rebuildNest(true); refreshBuildArea(); setupMoundAnts();
     requestAnimationFrame(frame);
   }
@@ -7295,6 +8562,7 @@ function ensureWorldInit() {
   }
   // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
   if (!IS_MOBILE) Audio.init();
+  _booting = false;
   showMenu();
   Loading.close();
 })();
@@ -7302,7 +8570,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     resetPointerState();
     Audio.suspend();
-    if (Game.mode !== 'menu') { saveGame(); if (Game.mode === 'battle' && !Game.paused) UI.openPause(); }
+    if (Game.mode !== 'menu') { saveGame(); if ((Game.mode === 'battle' || Game.mode === 'pvp') && !Game.paused) UI.openPause(); }
   } else if (!Platform.adBusy) {
     Audio.resume();
   }

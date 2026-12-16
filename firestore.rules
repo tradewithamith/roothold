@@ -1,0 +1,204 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isPlayerAuth() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || request.auth.token.firebase.sign_in_provider == 'anonymous'
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPlatform(p) {
+      return p is string && p in ['web', 'crazygames', 'android', 'steam'];
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'platform', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'platform', 'email', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 32
+        && isValidPlatform(data.platform)
+        && (!('email' in data) || (isVerifiedEmail() && data.email is string && data.email.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBase(data) {
+      return data.keys().hasAll([
+          'uid', 'commanderName', 'platform', 'nestLevel', 'royal', 'power',
+          'rating', 'warPower', 'wins', 'losses', 'formation', 'warTroops',
+          'unitLevels', 'ants', 'buildings', 'matchable', 'shieldUntil',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'commanderName', 'platform', 'nestLevel', 'royal', 'power',
+          'rating', 'warPower', 'wins', 'losses', 'formation', 'warTroops',
+          'unitLevels', 'ants', 'buildings', 'matchable', 'shieldUntil',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.commanderName is string
+        && data.commanderName.size() >= 1
+        && data.commanderName.size() <= 32
+        && isValidPlatform(data.platform)
+        && data.nestLevel is int && data.nestLevel >= 1 && data.nestLevel <= 200
+        && data.royal is int && data.royal >= 0 && data.royal <= 500
+        && data.power is int && data.power >= 0 && data.power <= 100000000
+        && data.rating is int && data.rating >= 600 && data.rating <= 20000
+        && data.warPower is int && data.warPower >= 0 && data.warPower <= 10000000
+        && data.wins is int && data.wins >= 0 && data.wins <= 1000000
+        && data.losses is int && data.losses >= 0 && data.losses <= 1000000
+        && data.formation is string && data.formation in ['wedge', 'phalanx', 'swarm', 'siege']
+        && data.warTroops is map
+        && data.warTroops.keys().hasOnly(['beetle', 'spider', 'wasp', 'weevil', 'bombardier', 'mantis', 'dragonfly', 'scorpion'])
+        && data.unitLevels is map
+        && data.unitLevels.keys().hasOnly(['beetle', 'spider', 'wasp', 'weevil', 'bombardier', 'mantis', 'dragonfly', 'scorpion'])
+        && data.ants is map
+        && data.ants.keys().hasOnly(['worker', 'soldier', 'leader', 'queen'])
+        && data.buildings is list
+        && data.buildings.size() <= 240
+        && (data.buildings.size() == 0 || (
+          data.buildings[0] is map
+          && data.buildings[0].keys().hasAll(['t', 'x', 'y', 'l'])
+          && data.buildings[0].keys().hasOnly(['t', 'x', 'y', 'l'])
+          && data.buildings[0].t is string && data.buildings[0].t.size() <= 32
+          && data.buildings[0].x is int && data.buildings[0].y is int && data.buildings[0].l is int
+        ))
+        && data.matchable is bool
+        && data.shieldUntil is int && data.shieldUntil >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRaid(data) {
+      return data.keys().hasAll([
+          'raidId', 'attackerUid', 'attackerName', 'attackerPlatform',
+          'defenderUid', 'defenderName', 'defenderPlatform', 'defenderNestLevel',
+          'won', 'destructionPct', 'stars', 'coinsLooted', 'ratingDelta',
+          'durationSec', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'raidId', 'attackerUid', 'attackerName', 'attackerPlatform',
+          'defenderUid', 'defenderName', 'defenderPlatform', 'defenderNestLevel',
+          'won', 'destructionPct', 'stars', 'coinsLooted', 'ratingDelta',
+          'durationSec', 'createdAt'
+        ])
+        && isValidId(data.raidId)
+        && isValidId(data.attackerUid)
+        && isValidId(data.defenderUid)
+        && data.attackerUid == request.auth.uid
+        && data.defenderUid != request.auth.uid
+        && data.attackerName is string && data.attackerName.size() >= 1 && data.attackerName.size() <= 32
+        && data.defenderName is string && data.defenderName.size() >= 1 && data.defenderName.size() <= 32
+        && isValidPlatform(data.attackerPlatform)
+        && isValidPlatform(data.defenderPlatform)
+        && data.defenderNestLevel is int && data.defenderNestLevel >= 1 && data.defenderNestLevel <= 200
+        && data.won is bool
+        && data.destructionPct is int && data.destructionPct >= 0 && data.destructionPct <= 100
+        && data.stars is int && data.stars >= 0 && data.stars <= 3
+        && data.coinsLooted is int && data.coinsLooted >= 0 && data.coinsLooted <= 1000000
+        && data.ratingDelta is int && data.ratingDelta >= -100 && data.ratingDelta <= 100
+        && data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Private Player Account Profile (PII isolated per owner; anonymous users never store email)
+    match /users/{userId} {
+      allow get: if isPlayerAuth() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isPlayerAuth()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPlayerAuth()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'platform', 'email', 'updatedAt']);
+      allow delete: if isPlayerAuth() && isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Cross-Platform Matchable Base Snapshots & Global Leaderboard (No PII)
+    match /bases/{baseId} {
+      allow get: if isPlayerAuth()
+        && isValidId(baseId)
+        && (existing().uid == request.auth.uid || existing().matchable == true);
+      allow list: if isPlayerAuth()
+        && (resource.data.matchable == true || resource.data.uid == request.auth.uid);
+      allow create: if isPlayerAuth()
+        && isValidId(baseId)
+        && isOwner(baseId)
+        && isValidBase(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPlayerAuth()
+        && isValidId(baseId)
+        && isOwner(baseId)
+        && isValidBase(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'commanderName', 'platform', 'nestLevel', 'royal', 'power',
+          'rating', 'warPower', 'wins', 'losses', 'formation', 'warTroops',
+          'unitLevels', 'ants', 'buildings', 'matchable', 'shieldUntil', 'updatedAt'
+        ]);
+      allow delete: if isPlayerAuth() && isValidId(baseId) && isOwner(baseId);
+    }
+
+    // 3. Immutable Async PvP Base Raid History
+    match /raids/{raidId} {
+      allow get: if isPlayerAuth()
+        && isValidId(raidId)
+        && (existing().attackerUid == request.auth.uid || existing().defenderUid == request.auth.uid);
+      allow list: if isPlayerAuth()
+        && (resource.data.attackerUid == request.auth.uid || resource.data.defenderUid == request.auth.uid);
+      allow create: if isPlayerAuth()
+        && isValidId(raidId)
+        && isValidRaid(incoming())
+        && incoming().raidId == raidId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/bases/$(incoming().defenderUid));
+      allow update, delete: if false;
+    }
+  }
+}

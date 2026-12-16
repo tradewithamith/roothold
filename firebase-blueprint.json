@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "PlayerAccount": {
+      "title": "PlayerAccount",
+      "description": "Private authenticated player account record isolated from public matchmaking data.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "platform": { "type": "string", "enum": ["web", "crazygames", "android", "steam"] },
+        "email": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "platform", "createdAt", "updatedAt"]
+    },
+    "ArenaBase": {
+      "title": "ArenaBase",
+      "description": "Public cross-platform kingdom snapshot used for asynchronous PvP base matchmaking and the global leaderboard. Contains no PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "commanderName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "platform": { "type": "string", "enum": ["web", "crazygames", "android", "steam"] },
+        "nestLevel": { "type": "integer" },
+        "royal": { "type": "integer" },
+        "power": { "type": "integer" },
+        "rating": { "type": "integer" },
+        "warPower": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "losses": { "type": "integer" },
+        "formation": { "type": "string", "enum": ["wedge", "phalanx", "swarm", "siege"] },
+        "warTroops": { "type": "object" },
+        "unitLevels": { "type": "object" },
+        "ants": { "type": "object" },
+        "buildings": { "type": "array" },
+        "matchable": { "type": "boolean" },
+        "shieldUntil": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "commanderName", "platform", "nestLevel", "royal", "power",
+        "rating", "warPower", "wins", "losses", "formation", "warTroops",
+        "unitLevels", "ants", "buildings", "matchable", "shieldUntil",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "RaidReport": {
+      "title": "RaidReport",
+      "description": "Immutable asynchronous PvP base raid record visible only to attacker and defender.",
+      "type": "object",
+      "properties": {
+        "raidId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attackerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attackerName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "attackerPlatform": { "type": "string", "enum": ["web", "crazygames", "android", "steam"] },
+        "defenderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defenderName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "defenderPlatform": { "type": "string", "enum": ["web", "crazygames", "android", "steam"] },
+        "defenderNestLevel": { "type": "integer" },
+        "won": { "type": "boolean" },
+        "destructionPct": { "type": "integer" },
+        "stars": { "type": "integer" },
+        "coinsLooted": { "type": "integer" },
+        "ratingDelta": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "raidId", "attackerUid", "attackerName", "attackerPlatform",
+        "defenderUid", "defenderName", "defenderPlatform", "defenderNestLevel",
+        "won", "destructionPct", "stars", "coinsLooted", "ratingDelta",
+        "durationSec", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerAccount" },
+      "description": "Private player account profile isolated per authenticated UID."
+    },
+    "/bases/{baseId}": {
+      "schema": { "$ref": "#/entities/ArenaBase" },
+      "description": "Cross-platform player base snapshots for asynchronous matchmaking and global leaderboard."
+    },
+    "/raids/{raidId}": {
+      "schema": { "$ref": "#/entities/RaidReport" },
+      "description": "Immutable async PvP base raid outcomes between attacker and defender."
+    }
+  }
+}
