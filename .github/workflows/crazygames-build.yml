@@ -2,7 +2,7 @@ name: Build CrazyGames Zip
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, fix/safari-webgl-buffer-and-mobile-ui-balance ]
   workflow_dispatch:
 
 jobs:
