@@ -2844,39 +2844,21 @@ html[data-mobile="1"] .x-btn {
   }
 }
 
-
-/* ---------- Final mobile spacing and modal centering correction ---------- */
-html[data-mobile="1"] #hub-wrap {
-  gap: 10px;
-}
-html[data-mobile="1"] #hub-wrap .hub-card + .hub-card {
-  margin-top: 1px;
-}
-
-/* Center every full-screen mobile dialog inside the visible game stage.
-   Disable the entrance transform on mobile so it cannot override centering. */
-html[data-mobile="1"] .screen:not(#menu):not(.hidden) {
-  display: flex;
+/* ---------- Refined mobile modal sizing and centering ---------- */
+/* Keep the original dialog dimensions; only center them within the safe viewport. */
+html[data-mobile="1"] .screen:not(#menu) {
   align-items: center;
   justify-content: center;
-  padding-left: max(12px, var(--safe-left));
-  padding-right: max(12px, var(--safe-right));
 }
-html[data-mobile="1"] .screen:not(#menu):not(.hidden) > .modal,
-html[data-mobile="1"] .screen:not(#menu):not(.hidden) > .shop-modal {
-  position: relative;
-  inset: auto;
-  left: auto;
-  right: auto;
-  top: auto;
-  bottom: auto;
+html[data-mobile="1"] .screen:not(#menu) > .modal {
+  width: min(420px, calc(var(--lw, 1280) * 1px - 28px));
+  max-width: calc(var(--lw, 1280) * 1px - 28px);
   margin: auto;
-  transform: none !important;
-  animation: none !important;
-  width: min(100%, calc(var(--lw, 1280) * 1px - 32px));
-  max-width: calc(var(--lw, 1280) * 1px - 32px);
-  min-width: 0;
+  flex: 0 1 auto;
 }
-html[data-mobile="1"] .screen:not(#menu):not(.hidden) > .shop-modal {
+html[data-mobile="1"] .screen:not(#menu) > .shop-modal {
+  width: min(900px, calc(var(--lw, 1280) * 1px - 28px));
+  max-width: calc(var(--lw, 1280) * 1px - 28px);
+  margin: auto;
   flex: 0 1 auto;
 }
