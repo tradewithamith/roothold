@@ -1809,18 +1809,18 @@ function resize() {
   const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H);
   const maxDpr = isMobile ? 1.2 : IS_MOBILE ? (Quality.level === 2 ? 1.35 : Quality.level === 1 ? 1.15 : 0.95) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
   const rawDpr = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
-  if (isMobile) {
-    DPR = 1.2;
-  } else if (IS_MOBILE) {
+  if (IS_MOBILE) {
+    // Apply the mobile drawing-buffer budget to iOS Safari as well as Chrome.
+    // Previously the isMobile branch forced DPR=1.2 and bypassed this cap.
     const px = Math.max(1, VIEW_W * VIEW_H);
     const mobilePxBudget = (IS_IOS && IS_CRAZY) ? 450000 : IS_CRAZY ? 650000 : 850000;
     DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(mobilePxBudget / px)));
   } else {
     DPR = rawDpr;
   }
-  const overlayDpr = isMobile ? 1.05 : IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
+  const overlayDpr = IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
   if (renderer) {
-    renderer.setPixelRatio(isMobile ? 1.2 : DPR);
+    renderer.setPixelRatio(DPR);
     renderer.setSize(VIEW_W, VIEW_H, false);
   }
   overlay.width = Math.round(VIEW_W * overlayDpr); overlay.height = Math.round(VIEW_H * overlayDpr);
