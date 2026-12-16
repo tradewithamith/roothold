@@ -37,7 +37,8 @@
     var vh=(vp&&vp.clientHeight)||window.innerHeight||720;
     var s=Math.min(vw/1280,vh/720)||1;
     var d=document.documentElement.style;
-    d.setProperty('--s',s);d.setProperty('--lw',vw/s);d.setProperty('--lh',vh/s);
+    var mobileUiScale=document.documentElement.hasAttribute('data-mobile')?Math.min(2.4,Math.max(1,1/s)):1;
+    d.setProperty('--s',s);d.setProperty('--lw',vw/s);d.setProperty('--lh',vh/s);d.setProperty('--mobile-ui-scale',mobileUiScale);
   }
   f();addEventListener('resize',f);addEventListener('orientationchange',function(){f();setTimeout(f,150);});
   if(window.visualViewport)window.visualViewport.addEventListener('resize',f);
