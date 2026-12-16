@@ -2862,3 +2862,24 @@ html[data-mobile="1"] .screen:not(#menu) > .shop-modal {
   margin: auto;
   flex: 0 1 auto;
 }
+
+/* ---------- Mobile home menu: restore the original compact button column ---------- */
+/* The previous generic mobile rule widened .menu-inner to 500px while the
+   original home layout still used a -165px offset for its 330px panel.
+   Keep the original 330px menu width and center it without changing button order. */
+html[data-mobile="1"] #menu.home .menu-inner {
+  left: 50%;
+  width: min(330px, calc(100% - 32px));
+  max-width: 330px;
+  margin-left: 0;
+  translate: -50% 0;
+}
+html[data-mobile="1"] #menu.home .menu-buttons {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+}
+html[data-mobile="1"] #menu.home .menu-buttons > button {
+  width: 100%;
+  justify-self: stretch;
+}
