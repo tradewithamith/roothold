@@ -38,7 +38,23 @@
     var s=Math.min(vw/1280,vh/720)||1;
     var d=document.documentElement.style;
     var mobileUiScale=document.documentElement.hasAttribute('data-mobile')?Math.min(2.4,Math.max(1,1/s)):1;
-    d.setProperty('--s',s);d.setProperty('--lw',vw/s);d.setProperty('--lh',vh/s);d.setProperty('--mobile-ui-scale',mobileUiScale);
+    d.setProperty('--s',s);d.setProperty('--lw',vw/s);d.setProperty('--lh',vh/s);
+    d.setProperty('--mobile-ui-scale',mobileUiScale);
+    d.setProperty('--mobile-hub-width',(154*mobileUiScale)+'px');
+    d.setProperty('--mobile-hub-gap',(5*mobileUiScale)+'px');
+    d.setProperty('--mobile-hub-card-height',(44*mobileUiScale)+'px');
+    d.setProperty('--mobile-hub-pad-v',(5*mobileUiScale)+'px');
+    d.setProperty('--mobile-hub-pad-h',(8*mobileUiScale)+'px');
+    d.setProperty('--mobile-hub-icon-size',(30*mobileUiScale)+'px');
+    d.setProperty('--mobile-hub-title-size',(13*mobileUiScale)+'px');
+    d.setProperty('--mobile-hub-sub-size',(10*mobileUiScale)+'px');
+    d.setProperty('--mobile-battle-width',(150*mobileUiScale)+'px');
+    d.setProperty('--mobile-battle-gap',(6*mobileUiScale)+'px');
+    d.setProperty('--mobile-bms-height',(33*mobileUiScale)+'px');
+    d.setProperty('--mobile-bms-font',(12*mobileUiScale)+'px');
+    d.setProperty('--mobile-battle-height',(58*mobileUiScale)+'px');
+    d.setProperty('--mobile-battle-font',(20*mobileUiScale)+'px');
+    d.setProperty('--mobile-battle-sub-font',(12*mobileUiScale)+'px');
   }
   f();addEventListener('resize',f);addEventListener('orientationchange',function(){f();setTimeout(f,150);});
   if(window.visualViewport)window.visualViewport.addEventListener('resize',f);
