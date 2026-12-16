@@ -1889,7 +1889,7 @@ function downscaleImageToTexture(img, { maxSize = 512, srgb = true, wrapS, wrapT
   if (srgb) tex.colorSpace = T3.SRGBColorSpace;
   if (anisotropy) tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
-  if (typeof renderer !== 'undefined' && renderer.initTexture) renderer.initTexture(tex);
+  if (renderer && renderer.initTexture) renderer.initTexture(tex);
   cv.width = 0; cv.height = 0;
   return tex;
 }
@@ -1917,7 +1917,7 @@ if (T3.TextureLoader && !T3.TextureLoader.prototype._rootholdDownscale) {
           tex.generateMipmaps = false;
           tex.minFilter = T3.LinearFilter;
           tex.needsUpdate = true;
-          if (typeof renderer !== 'undefined' && renderer.initTexture) renderer.initTexture(tex);
+          if (renderer && renderer.initTexture) renderer.initTexture(tex);
           cv.width = 0; cv.height = 0;
           if (loaded.dispose) loaded.dispose();
         }
@@ -1935,7 +1935,7 @@ function buildGround(img) {
   let mat;
   if (img) {
     if (groundTex) { groundTex.dispose(); groundTex = null; }
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = renderer ? renderer.capabilities.getMaxAnisotropy() : 1;
     groundTex = downscaleImageToTexture(img, {
       maxSize: 1024,
       srgb: true,
@@ -1969,7 +1969,7 @@ function buildGround(img) {
     g.fillStyle = rg; g.fillRect(0, 0, 512, 512);
     const t = new T3.CanvasTexture(cv);
     t.generateMipmaps = false; t.minFilter = T3.LinearFilter;
-    if (renderer.initTexture) renderer.initTexture(t);
+    if (renderer && renderer.initTexture) renderer.initTexture(t);
     cv.width = 0; cv.height = 0;
     borderMesh = new T3.Mesh(new T3.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2), new T3.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
     borderMesh.position.y = 0.4; scene.add(borderMesh);
@@ -1982,7 +1982,7 @@ function makeGridTexture() {
   g.strokeStyle = 'rgba(255,240,200,0.30)'; g.lineWidth = 2; g.strokeRect(1, 1, 62, 62);
   const t = new T3.CanvasTexture(cv); t.wrapS = t.wrapT = T3.RepeatWrapping; t.colorSpace = T3.SRGBColorSpace;
   t.generateMipmaps = false; t.minFilter = T3.LinearFilter;
-  if (renderer.initTexture) renderer.initTexture(t);
+  if (renderer && renderer.initTexture) renderer.initTexture(t);
   cv.width = 0; cv.height = 0;
   return t;
 }
