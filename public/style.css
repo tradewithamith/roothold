@@ -2883,3 +2883,173 @@ html[data-mobile="1"] #menu.home .menu-buttons > button {
   width: 100%;
   justify-self: stretch;
 }
+
+
+/* ---------- Mobile UI balance pass: prevent clipped controls and labels ---------- */
+html[data-mobile="1"] #hud {
+  gap: 5px;
+}
+html[data-mobile="1"] #hud .hud-mini {
+  flex: 0 0 54px;
+  width: 54px;
+  min-width: 54px;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+html[data-mobile="1"] #hud .hud-mini small {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: visible;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+html[data-mobile="1"] #hud .icon-btn {
+  flex: 0 0 48px;
+  width: 48px;
+  min-width: 48px;
+  height: 50px;
+  padding: 3px;
+}
+html[data-mobile="1"] #hud #btn-speed {
+  font-size: 15px;
+  white-space: nowrap;
+}
+html[data-mobile="1"] #bottombar {
+  height: auto;
+  min-height: 88px;
+  align-items: flex-end;
+  bottom: calc(12px + var(--safe-bottom));
+}
+html[data-mobile="1"] #bottombar .bar-right {
+  flex: 0 1 auto;
+  max-width: calc(100% - 150px);
+  align-items: flex-end;
+  overflow: visible;
+}
+html[data-mobile="1"] #bottombar .battle-launch-col {
+  width: clamp(142px, 18vw, 190px);
+  flex: 0 1 clamp(142px, 18vw, 190px);
+  min-width: 142px;
+  gap: 5px;
+}
+html[data-mobile="1"] #bottombar .battle-mode-switch {
+  min-height: 34px;
+}
+html[data-mobile="1"] #bottombar .bms-btn {
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 6px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  text-align: center;
+}
+html[data-mobile="1"] #bottombar .battle-btn {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 68px;
+  height: auto;
+  padding: 7px 8px 6px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  line-height: 1.02;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  overflow: visible;
+}
+html[data-mobile="1"] #bottombar .battle-btn #battle-btn-label {
+  display: block;
+  max-width: 100%;
+  line-height: 1.02;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+html[data-mobile="1"] #bottombar .battle-btn .wave-sub {
+  display: block;
+  line-height: 1;
+  white-space: nowrap;
+}
+html[data-mobile="1"] .shop-modal {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(var(--lh, 720) * 1px - 24px - var(--safe-top) - var(--safe-bottom));
+  padding: 14px 16px 12px;
+}
+html[data-mobile="1"] .shop-head,
+html[data-mobile="1"] .shop-tabs,
+html[data-mobile="1"] .shop-foot {
+  flex: 0 0 auto;
+}
+html[data-mobile="1"] .shop-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile="1"] .shop-grid {
+  min-height: min-content;
+  grid-auto-rows: minmax(0, auto);
+  align-content: start;
+  padding-bottom: 12px;
+}
+html[data-mobile="1"] .shop-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  line-height: 1.25;
+}
+html[data-mobile="1"] .shop-foot > span {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: normal;
+}
+html[data-mobile="1"] .shop-tabs button {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  text-align: center;
+}
+html[data-mobile="1"] .hub-card,
+html[data-mobile="1"] .shop-tabs button,
+html[data-mobile="1"] .bms-btn,
+html[data-mobile="1"] .battle-btn {
+  text-align: center;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-mobile="1"] #bottombar {
+    min-height: 76px;
+  }
+  html[data-mobile="1"] #bottombar .battle-btn {
+    min-height: 60px;
+    padding-block: 5px;
+    font-size: 17px;
+  }
+  html[data-mobile="1"] #bottombar .battle-launch-col {
+    min-width: 132px;
+    flex-basis: 132px;
+  }
+  html[data-mobile="1"] #hud .hud-mini {
+    flex-basis: 48px;
+    width: 48px;
+    min-width: 48px;
+  }
+}
