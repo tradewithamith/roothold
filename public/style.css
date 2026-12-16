@@ -2530,3 +2530,316 @@ html[data-mobile="1"] .battle-btn {
 html[data-mobile="1"] .battle-btn .wave-sub {
   font-size: var(--mobile-battle-sub-font, 12px);
 }
+
+
+/* ---------- ROOTHOLD: complete mobile-only responsive layout ---------- */
+/* The desktop layout above is intentionally untouched. The game uses a
+   1280x720 virtual stage, so mobile controls grow in virtual pixels while
+   flex/grid containers are allowed to reflow instead of colliding. */
+html[data-mobile="1"] {
+  --m-ui: var(--mobile-ui-scale, 1);
+  --m-gap: calc(8px * var(--m-ui));
+}
+html[data-mobile="1"] *,
+html[data-mobile="1"] *::before,
+html[data-mobile="1"] *::after {
+  box-sizing: border-box;
+}
+html[data-mobile="1"] button,
+html[data-mobile="1"] input,
+html[data-mobile="1"] select,
+html[data-mobile="1"] textarea {
+  max-width: 100%;
+}
+html[data-mobile="1"] button {
+  min-height: max(38px, calc(38px * var(--m-ui)));
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-mobile="1"] .screen {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile="1"] .screen:not(#menu) {
+  padding: max(10px, var(--safe-top)) max(10px, var(--safe-right))
+           max(10px, var(--safe-bottom)) max(10px, var(--safe-left));
+}
+html[data-mobile="1"] .shop-modal,
+html[data-mobile="1"] .modal,
+html[data-mobile="1"] .story-modal,
+html[data-mobile="1"] .pvp-modal,
+html[data-mobile="1"] .pvp-res-modal {
+  width: min(100%, calc(var(--lw, 1280) * 1px - 28px));
+  max-width: calc(var(--lw, 1280) * 1px - 28px);
+  max-height: calc(var(--lh, 720) * 1px - 24px - var(--safe-top) - var(--safe-bottom));
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+html[data-mobile="1"] .shop-head,
+html[data-mobile="1"] .modal-head,
+html[data-mobile="1"] .panel-head {
+  min-width: 0;
+  gap: calc(8px * var(--m-ui));
+}
+html[data-mobile="1"] .shop-head h2,
+html[data-mobile="1"] .modal-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html[data-mobile="1"] .shop-tabs {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile="1"] .shop-tabs button {
+  flex: 0 0 auto;
+  min-height: calc(42px * var(--m-ui));
+  padding: calc(8px * var(--m-ui)) calc(12px * var(--m-ui));
+}
+html[data-mobile="1"] .shop-scroll,
+html[data-mobile="1"] .shop-grid,
+html[data-mobile="1"] .colony-grid,
+html[data-mobile="1"] .creatures-grid,
+html[data-mobile="1"] .army-grid,
+html[data-mobile="1"] .army-deploy-grid,
+html[data-mobile="1"] .pvp-rivals-grid,
+html[data-mobile="1"] .pvp-raids-list,
+html[data-mobile="1"] .pvp-leader-list,
+html[data-mobile="1"] .notif-list,
+html[data-mobile="1"] .quests-list,
+html[data-mobile="1"] .skins-grid,
+html[data-mobile="1"] .modes-grid {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile="1"] .shop-grid,
+html[data-mobile="1"] .colony-grid,
+html[data-mobile="1"] .creatures-grid,
+html[data-mobile="1"] .army-grid,
+html[data-mobile="1"] .army-deploy-grid,
+html[data-mobile="1"] .pvp-rivals-grid,
+html[data-mobile="1"] .modes-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: calc(10px * var(--m-ui));
+}
+html[data-mobile="1"] .item,
+html[data-mobile="1"] .colony-card,
+html[data-mobile="1"] .creature-card,
+html[data-mobile="1"] .army-card,
+html[data-mobile="1"] .pvp-rival-card,
+html[data-mobile="1"] .mode-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+html[data-mobile="1"] .shop-foot,
+html[data-mobile="1"] .shop-foot-row,
+html[data-mobile="1"] .pvp-foot-row,
+html[data-mobile="1"] .pvp-cloud-bar,
+html[data-mobile="1"] .pvp-cloud-info,
+html[data-mobile="1"] .pvp-cloud-actions,
+html[data-mobile="1"] .army-dual-actions,
+html[data-mobile="1"] .pvp-res-actions,
+html[data-mobile="1"] .panel-actions,
+html[data-mobile="1"] .form-actions,
+html[data-mobile="1"] .modal-actions,
+html[data-mobile="1"] .pvp-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8px * var(--m-ui));
+  min-width: 0;
+}
+html[data-mobile="1"] .shop-foot > *,
+html[data-mobile="1"] .shop-foot-row > *,
+html[data-mobile="1"] .pvp-res-actions > *,
+html[data-mobile="1"] .panel-actions > *,
+html[data-mobile="1"] .modal-actions > * {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+}
+html[data-mobile="1"] .panel-actions button,
+html[data-mobile="1"] .shop-foot button,
+html[data-mobile="1"] .modal-actions button {
+  min-height: calc(42px * var(--m-ui));
+}
+html[data-mobile="1"] #panel {
+  width: min(360px, calc(var(--lw, 1280) * 1px - 24px));
+  max-width: calc(var(--lw, 1280) * 1px - 24px);
+  max-height: calc(var(--lh, 720) * 1px - 150px - var(--safe-top) - var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html[data-mobile="1"] #panel .panel-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile="1"] .panel-actions {
+  flex: 0 0 auto;
+}
+html[data-mobile="1"] #hud {
+  min-width: 0;
+  max-width: calc(100% - var(--safe-left) - var(--safe-right));
+}
+html[data-mobile="1"] #hud > * {
+  flex-shrink: 1;
+  min-width: 0;
+}
+html[data-mobile="1"] #hud .icon-btn,
+html[data-mobile="1"] #hud .hud-mini {
+  flex: 0 0 auto;
+}
+html[data-mobile="1"] #bottombar {
+  min-width: 0;
+  max-width: calc(100% - var(--safe-left) - var(--safe-right));
+  align-items: flex-end;
+  gap: calc(8px * var(--m-ui));
+}
+html[data-mobile="1"] #bottombar .bar-right {
+  min-width: 0;
+  max-width: calc(100% - 150px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(6px * var(--m-ui));
+}
+html[data-mobile="1"] #bottombar .battle-launch-col {
+  min-width: 0;
+  max-width: 100%;
+}
+html[data-mobile="1"] #bottombar .nest-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+html[data-mobile="1"] #bottombar .pulse-btn,
+html[data-mobile="1"] #bottombar .skill-btn {
+  flex: 0 1 calc(82px * var(--m-ui));
+  min-width: calc(82px * var(--m-ui));
+  max-width: calc(96px * var(--m-ui));
+}
+html[data-mobile="1"] #hub-wrap {
+  max-width: calc(var(--lw, 1280) * 1px - 24px);
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+html[data-mobile="1"] .hub-card {
+  min-width: 0;
+}
+html[data-mobile="1"] #pvp-hud {
+  max-width: calc(100% - 24px - var(--safe-left) - var(--safe-right));
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(5px * var(--m-ui));
+}
+html[data-mobile="1"] .pvp-hud-side {
+  min-width: 0;
+  padding-inline: calc(6px * var(--m-ui));
+}
+html[data-mobile="1"] #pvp-bar {
+  max-width: calc(100% - 24px - var(--safe-left) - var(--safe-right));
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  height: auto;
+}
+html[data-mobile="1"] .pvp-retreat-btn {
+  min-width: calc(82px * var(--m-ui));
+  max-width: 100%;
+}
+html[data-mobile="1"] .army-formations,
+html[data-mobile="1"] .pvp-rival-metrics,
+html[data-mobile="1"] .daily-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+}
+html[data-mobile="1"] .deploy-card,
+html[data-mobile="1"] .pvp-raid-row,
+html[data-mobile="1"] .pvp-leader-row {
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+html[data-mobile="1"] .deploy-stepper,
+html[data-mobile="1"] .pvp-leader-stats {
+  flex-wrap: wrap;
+}
+html[data-mobile="1"] .menu-inner {
+  width: min(500px, calc(100% - 32px));
+  max-width: 100%;
+  min-width: 0;
+}
+html[data-mobile="1"] .menu-inner button,
+html[data-mobile="1"] .home-actions,
+html[data-mobile="1"] .home-buttons {
+  max-width: 100%;
+}
+html[data-mobile="1"] .x-btn {
+  flex: 0 0 auto;
+  min-width: calc(44px * var(--m-ui));
+  min-height: calc(44px * var(--m-ui));
+}
+
+/* Short landscape phones: keep the complete control bars inside the stage.
+   Scroll is confined to modal content; no controls are hidden. */
+@media (orientation: landscape) and (max-height: 600px) {
+  html[data-mobile="1"] .screen:not(#menu) {
+    padding-top: max(6px, var(--safe-top));
+    padding-bottom: max(6px, var(--safe-bottom));
+  }
+  html[data-mobile="1"] .shop-modal,
+  html[data-mobile="1"] .modal,
+  html[data-mobile="1"] .story-modal,
+  html[data-mobile="1"] .pvp-modal,
+  html[data-mobile="1"] .pvp-res-modal {
+    max-height: calc(var(--lh, 720) * 1px - 16px - var(--safe-top) - var(--safe-bottom));
+  }
+  html[data-mobile="1"] .shop-head { gap: 6px; }
+  html[data-mobile="1"] #panel {
+    top: calc(64px + var(--safe-top));
+    max-height: calc(var(--lh, 720) * 1px - 164px - var(--safe-top) - var(--safe-bottom));
+  }
+  html[data-mobile="1"] #hub-wrap {
+    max-height: calc(var(--lh, 720) * 1px - 176px - var(--safe-top) - var(--safe-bottom));
+  }
+  html[data-mobile="1"] #bottombar .bar-right {
+    max-height: calc(112px * var(--m-ui));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Portrait/tablet fallback for devices that do not enforce landscape. */
+@media (orientation: portrait) {
+  html[data-mobile="1"] #hud {
+    right: calc(8px + var(--safe-right));
+    flex-wrap: wrap;
+    height: auto;
+  }
+  html[data-mobile="1"] #bottombar {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  html[data-mobile="1"] #bottombar .bar-right {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  html[data-mobile="1"] #hub-wrap {
+    top: auto;
+    bottom: calc(110px + var(--safe-bottom));
+    max-height: 42%;
+  }
+}
