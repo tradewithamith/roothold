@@ -37,7 +37,7 @@
     var vh=(vp&&vp.clientHeight)||window.innerHeight||720;
     var s=Math.min(vw/1280,vh/720)||1;
     var d=document.documentElement.style;
-    var mobileUiScale=document.documentElement.hasAttribute('data-mobile')?Math.min(2.4,Math.max(1,1/s)):1;
+    var mobileUiScale=document.documentElement.hasAttribute('data-mobile')?Math.min(1.35,Math.max(1,0.72/s)):1;
     d.setProperty('--s',s);d.setProperty('--lw',vw/s);d.setProperty('--lh',vh/s);
     d.setProperty('--mobile-ui-scale',mobileUiScale);
     d.setProperty('--mobile-hub-width',(154*mobileUiScale)+'px');
