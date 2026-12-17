@@ -2458,8 +2458,16 @@ html[data-mobile="1"] * {
 }
 html[data-mobile="1"] .h-rays,
 html[data-mobile="1"] .f-far,
-html[data-mobile="1"] .f-mid {
+html[data-mobile="1"] .f-mid,
+html[data-mobile="1"] .f-near {
   display: none;
+}
+html[data-mobile="1"] .ld-img {
+  animation: none;
+}
+html[data-mobile="1"] .ld-title,
+html[data-mobile="1"] #menu.home h1 {
+  filter: none;
 }
 html[data-mobile="1"] .h-ch {
   will-change: auto;

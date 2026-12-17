@@ -1726,9 +1726,9 @@ const canvas3d = $('game3d');
 const overlay = $('overlay');
 const octx = overlay.getContext('2d');
 const stage = $('stage');
-let DPR = 1, SCALE = 1;
+let DPR = 1, SCALE = 1, OVERLAY_DPR = 1;
 
-const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: isMobile ? false : !IS_MOBILE, stencil: false, powerPreference: (IS_MOBILE || isMobile) ? 'default' : 'high-performance' });
+const renderer = new T3.WebGLRenderer({ canvas: canvas3d, antialias: !(IS_MOBILE || isMobile), stencil: false, powerPreference: (IS_MOBILE || isMobile) ? 'default' : 'high-performance' });
 let webglLost = false;
 canvas3d.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
@@ -1746,7 +1746,7 @@ canvas3d.addEventListener('webglcontextrestored', () => {
   resize();
   if (typeof render === 'function') render();
 }, false);
-renderer.shadowMap.enabled = !isMobile && !(IS_IOS && IS_CRAZY);
+renderer.shadowMap.enabled = !(IS_MOBILE || isMobile) && !(IS_IOS && IS_CRAZY);
 renderer.shadowMap.type = IS_MOBILE ? T3.PCFShadowMap : T3.PCFSoftShadowMap;
 renderer.toneMapping = T3.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -1765,7 +1765,7 @@ const hemiLight = new T3.HemisphereLight(0xfff0d2, 0x3a2814, 1.05);
 scene.add(hemiLight);
 const sun = new T3.DirectionalLight(0xffe0b0, 2.5);
 sun.position.set(-700, 1200, -540);
-sun.castShadow = !isMobile && !(IS_IOS && IS_CRAZY);
+sun.castShadow = !(IS_MOBILE || isMobile) && !(IS_IOS && IS_CRAZY);
 sun.shadow.mapSize.set(IS_MOBILE ? 768 : 2048, IS_MOBILE ? 768 : 2048);
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 1.4;
 scene.add(sun); scene.add(sun.target);
@@ -1799,21 +1799,27 @@ function resize() {
   canvas3d.style.width = overlay.style.width = `${VIEW_W}px`; canvas3d.style.height = overlay.style.height = `${VIEW_H}px`;
   stage.style.transform = `translate(${-VIEW_W * SCALE / 2}px, ${-VIEW_H * SCALE / 2}px) scale(${SCALE})`;
   const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H);
-  const maxDpr = isMobile ? 1.2 : IS_MOBILE ? (Quality.level === 2 ? 1.35 : Quality.level === 1 ? 1.15 : 0.95) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
-  const rawDpr = Math.max(0.85, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
-  if (isMobile) {
-    DPR = 1.2;
-  } else if (IS_MOBILE) {
+  const mobile = IS_MOBILE || isMobile;
+  const maxDpr = (IS_IOS && IS_CRAZY) ? 1.0 : mobile ? (Quality.level === 2 ? 1.25 : Quality.level === 1 ? 1.05 : 0.9) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
+  const rawDpr = Math.max(0.75, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
+  if (mobile) {
     const px = Math.max(1, VIEW_W * VIEW_H);
-    const mobilePxBudget = (IS_IOS && IS_CRAZY) ? 450000 : IS_CRAZY ? 650000 : 850000;
+    const mobilePxBudget = (IS_IOS && IS_CRAZY) ? 340000 : IS_CRAZY ? 520000 : 720000;
     DPR = Math.max(0.5, Math.min(rawDpr, Math.sqrt(mobilePxBudget / px)));
   } else {
     DPR = rawDpr;
   }
-  const overlayDpr = isMobile ? 1.05 : IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
-  renderer.setPixelRatio(isMobile ? 1.2 : DPR);
-  renderer.setSize(VIEW_W, VIEW_H, false);
-  overlay.width = Math.round(VIEW_W * overlayDpr); overlay.height = Math.round(VIEW_H * overlayDpr);
+  OVERLAY_DPR = (IS_IOS && IS_CRAZY) ? Math.min(DPR, 0.85) : mobile ? Math.min(DPR, 1.0) : DPR;
+  const idleCanvas = mobile && (!_worldInited || (typeof Game !== 'undefined' && Game.mode === 'menu') || vh > vw * 1.02);
+  if (idleCanvas) {
+    renderer.setPixelRatio(1);
+    renderer.setSize(2, 2, false);
+    overlay.width = 2; overlay.height = 2;
+  } else {
+    renderer.setPixelRatio(DPR);
+    renderer.setSize(VIEW_W, VIEW_H, false);
+    overlay.width = Math.round(VIEW_W * OVERLAY_DPR); overlay.height = Math.round(VIEW_H * OVERLAY_DPR);
+  }
   if (typeof Game !== 'undefined' && Game.nest) { Cam.fit = fitZoomFor(Game.nest.level); clampPan(); }
   if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isBusy && LeafTransitionController.isBusy()) {
     LeafTransitionController._syncLayout();
@@ -1927,7 +1933,7 @@ function buildGround(img) {
     if (groundTex) { groundTex.dispose(); groundTex = null; }
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     groundTex = downscaleImageToTexture(img, {
-      maxSize: 1024,
+      maxSize: (IS_IOS && IS_CRAZY) ? 512 : 1024,
       srgb: true,
       wrapS: T3.MirroredRepeatWrapping,
       wrapT: T3.MirroredRepeatWrapping,
@@ -2028,14 +2034,14 @@ const Jungle = {
     };
     const newProp = (x, y) => { const pr = { x, y, need: ringOf(x, y), parts: [], state: 0, t0: 0, ax: rand(0, Math.PI * 2) }; this.props.push(pr); return pr; };
     const area = (EXT * 2) ** 2;
-    const jMul = (IS_IOS && IS_CRAZY) ? 0.18 : IS_MOBILE ? 0.28 : 1;
+    const jMul = (IS_IOS && IS_CRAZY) ? 0.11 : IS_MOBILE ? 0.25 : 1;
     const rx = () => rand(C - EXT * CS, C + EXT * CS);
     const outside = (x, y) => ringOf(x, y) > 8;
     // grass clumps
     for (let n = 0; n < area * 1.05 * jMul; n++) {
       const x = rx(), y = rx(); if (!outside(x, y)) continue;
       const pr = newProp(x, y), tall = pr.need > 20 ? 1.25 : 1;
-      const k = (IS_MOBILE ? 4 : 5) + (n % 4);
+      const k = (IS_IOS && IS_CRAZY) ? 3 + (n % 2) : (IS_MOBILE ? 4 : 5) + (n % 4);
       for (let i = 0; i < k; i++) { col.setHSL(rand(0.2, 0.29), rand(0.45, 0.62), rand(0.2, 0.34)); push(pr, 'blade', x + rand(-14, 14), y + rand(-12, 12), 0, rand(-0.35, 0.35), rand(0, 6), rand(-0.35, 0.35), rand(1.6, 2.8), rand(16, 40) * tall, rand(1.6, 2.8), col.getHex()); }
     }
     // big leafy plants and ferns
@@ -2204,8 +2210,8 @@ function makeParticles(max, material) {
   scene.add(mesh);
   return { mesh, list: [], max };
 }
-const PART = makeParticles(IS_MOBILE ? 350 : 1000, new T3.MeshStandardMaterial({ roughness: 0.8 }));
-const GLOW = makeParticles(IS_MOBILE ? 250 : 600, new T3.MeshBasicMaterial({ transparent: true, blending: T3.AdditiveBlending, depthWrite: false }));
+const PART = makeParticles((IS_IOS && IS_CRAZY) ? 200 : IS_MOBILE ? 350 : 1000, new T3.MeshStandardMaterial({ roughness: 0.8 }));
+const GLOW = makeParticles((IS_IOS && IS_CRAZY) ? 140 : IS_MOBILE ? 250 : 600, new T3.MeshBasicMaterial({ transparent: true, blending: T3.AdditiveBlending, depthWrite: false }));
 PART.mesh.castShadow = !(IS_IOS && IS_CRAZY);
 const _m4 = new T3.Matrix4(), _q = new T3.Quaternion(), _e = new T3.Euler(), _s = new T3.Vector3(), _p = new T3.Vector3();
 const COLOR_CACHE = Object.create(null);
@@ -4616,7 +4622,7 @@ function coinGlyph(x, y, r) {
   octx.beginPath(); octx.arc(x, y - r * 0.4, r * 0.2, 0, Math.PI * 2); octx.fill();
 }
 function drawOverlay() {
-  const oDpr = IS_MOBILE ? Math.min(DPR, 1.05) : DPR;
+  const oDpr = OVERLAY_DPR || DPR;
   octx.setTransform(oDpr, 0, 0, oDpr, 0, 0);
   octx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (Game.mode === 'menu') return;
@@ -6628,9 +6634,9 @@ const SkinPreview = {
     if (this.r) return;
     const cv = $('skin-preview-canvas');
     if (!cv) return;
-    const r = new T3.WebGLRenderer({ canvas: cv, antialias: isMobile ? false : !IS_MOBILE, alpha: true });
+    const r = new T3.WebGLRenderer({ canvas: cv, antialias: !(IS_MOBILE || isMobile), alpha: true });
     r.setSize(380, 270, false);
-    r.setPixelRatio(isMobile ? 1.2 : IS_MOBILE ? Math.min(1.25, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1));
+    r.setPixelRatio((IS_MOBILE || isMobile) ? Math.min(1.0, window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1));
     r.toneMapping = T3.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.25;
     r.outputColorSpace = T3.SRGBColorSpace;
@@ -6686,6 +6692,8 @@ const SkinPreview = {
       try { this.r.dispose(); } catch (e) { /* ignore */ }
       this.r = null;
     }
+    const cv = $('skin-preview-canvas');
+    if (cv && (IS_MOBILE || isMobile)) { cv.width = 1; cv.height = 1; }
     this.sc = null; this.cam = null; this.holder = null; this.key = '';
   },
   show(cat, id) {
@@ -7080,29 +7088,41 @@ const Story = {
 /* 23. Painted home screen (fairy-tale intro) + kingdom loading screen   */
 /* ------------------------------------------------------------------ */
 const Home = {
-  parts: [], raf: 0, played: false, sprites: null,
+  parts: [], raf: 0, played: false, sprites: null, _deferredPortrait: false,
   show() {
     const m = $('menu');
-    if (IS_MOBILE) {
-      m.classList.remove('menu-freed');
-      const cv = $('home-sparks');
-      const tw = 640, th = 360;
-      if (cv && (cv.width !== tw || cv.height !== th)) { cv.width = tw; cv.height = th; }
-      m.querySelectorAll('.h-ch img').forEach((im) => {
-        if (im.dataset.hsrc && (!im.getAttribute('src') || im.getAttribute('src') === BLANK_IMG)) im.src = im.dataset.hsrc;
-      });
+    const mobile = IS_MOBILE || isMobile;
+    const { vw, vh } = getViewportSize();
+    if (mobile && vh > vw * 1.02) {
+      this._deferredPortrait = true;
+      m.classList.add('menu-freed');
+      return;
+    }
+    this._deferredPortrait = false;
+    m.classList.remove('menu-freed');
+    m.querySelectorAll('.h-ch img').forEach((im) => {
+      if (im.dataset.hsrc && (!im.getAttribute('src') || im.getAttribute('src') === BLANK_IMG)) im.src = im.dataset.hsrc;
+    });
+    const cv = $('home-sparks');
+    if (IS_IOS && IS_CRAZY) {
+      if (cv) { cv.width = 1; cv.height = 1; }
+    } else if (cv) {
+      const tw = mobile ? 480 : 1280, th = mobile ? 270 : 720;
+      if (cv.width !== tw || cv.height !== th) { cv.width = tw; cv.height = th; }
     }
     m.classList.remove('play', 'skip'); void m.offsetWidth;
     m.classList.add('play'); if (this.played) m.classList.add('skip');
     if (!this.played) { const skip = () => { m.classList.add('skip'); m.removeEventListener('pointerdown', skip); }; m.addEventListener('pointerdown', skip); }
     this.played = true;
-    this.startFx();
+    if (!(IS_IOS && IS_CRAZY)) this.startFx();
   },
   hide() {
     cancelAnimationFrame(this.raf); this.raf = 0;
-    if (IS_MOBILE) {
+    if (IS_MOBILE || isMobile) {
       const cv = $('home-sparks');
       if (cv) { cv.width = 1; cv.height = 1; }
+      this.sprites = null;
+      this.parts.length = 0;
       const m = $('menu');
       if (m) {
         m.classList.add('menu-freed');
@@ -7126,15 +7146,16 @@ const Home = {
   startFx() {
     const cv = $('home-sparks'), cx = cv.getContext('2d');
     if (!this.sprites) this.sprites = { fire: this.makeSprite('255,214,110'), pale: this.makeSprite('255,246,220') };
-    const count = IS_MOBILE ? 45 : 70;
+    const mobile = IS_MOBILE || isMobile;
+    const count = mobile ? 36 : 70;
     if (!this.parts.length) for (let i = 0; i < count; i++) this.parts.push(this.spawn(true));
     let last = performance.now(), drawAt = 0;
     const step = (now) => {
       if (Game.mode !== 'menu' || $('menu').classList.contains('hidden')) { this.raf = 0; return; }
-      if (IS_MOBILE && (now - drawAt) < 40) { this.raf = requestAnimationFrame(step); return; }
+      if (mobile && (now - drawAt) < 40) { this.raf = requestAnimationFrame(step); return; }
       drawAt = now;
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      const sc = IS_MOBILE ? 0.5 : 1;
+      const sc = mobile ? (480 / 1280) : 1;
       cx.setTransform(sc, 0, 0, sc, 0, 0);
       cx.clearRect(0, 0, 1280, 720);
       cx.globalCompositeOperation = 'lighter';
@@ -7185,15 +7206,20 @@ const Loading = {
   },
   close() {
     const el = $('loading'); el.classList.add('out'); this.shown = false;
+    const mobile = IS_MOBILE || isMobile;
+    if (mobile) {
+      const img = el.querySelector('.ld-img');
+      if (img) img.src = BLANK_IMG;
+    }
     setTimeout(() => {
       if (!this.shown) {
         el.classList.add('hidden');
-        if (IS_MOBILE) {
+        if (mobile) {
           const img = el.querySelector('.ld-img');
           if (img) img.src = BLANK_IMG;
         }
       }
-    }, 720);
+    }, mobile ? 260 : 720);
   },
   // show the kingdom while the base loads, then reveal the game
   run(work, ms = 1900) {
@@ -8279,6 +8305,7 @@ async function loadWorld(d) {
   syncWorkers(); setupMoundAnts(); syncHeroes(); syncQueenPortrait(); computeBuffs();
   Cam.tx = 0; Cam.tz = 40; Cam.user = 1;
   Game.mode = 'build'; Game.paused = false;
+  resize();
   Weather.load(d);
   $('menu').classList.add('hidden');
   ['hud', 'bottombar'].forEach((id) => $(id).classList.remove('hidden'));
@@ -8318,6 +8345,7 @@ function showMenu() {
   UI.refreshMenuUser();
   Leaderboard.refreshUser().then(() => UI.refreshMenuUser());
   $('menu').classList.remove('hidden');
+  if (IS_MOBILE || isMobile) resize();
   Platform.gameplayStop();
 }
 function toMainMenu() {
@@ -8487,11 +8515,16 @@ function checkRotate() {
       Game.paused = true;
       Platform.syncGameplay();
     }
-  } else if (typeof Game !== 'undefined' && Game._rotatePaused) {
-    Game._rotatePaused = false;
-    const pauseOpen = $('pause') && !$('pause').classList.contains('hidden');
-    Game.paused = Platform.adBusy || !!pauseOpen;
-    Platform.syncGameplay();
+  } else {
+    if (typeof Home !== 'undefined' && Home._deferredPortrait && typeof Game !== 'undefined' && Game.mode === 'menu' && $('menu') && !$('menu').classList.contains('hidden')) {
+      Home.show();
+    }
+    if (typeof Game !== 'undefined' && Game._rotatePaused) {
+      Game._rotatePaused = false;
+      const pauseOpen = $('pause') && !$('pause').classList.contains('hidden');
+      Game.paused = Platform.adBusy || !!pauseOpen;
+      Platform.syncGameplay();
+    }
   }
 }
 function handleViewportChange() {
@@ -8503,7 +8536,11 @@ let _worldInited = false, _groundImg = null;
 async function ensureWorldInit() {
   if (_worldInited) return;
   _worldInited = true;
+  if ((IS_MOBILE || isMobile) && !_groundImg) {
+    _groundImg = await loadImage('assets/ground.webp');
+  }
   buildGround(_groundImg || null);
+  if (IS_MOBILE || isMobile) _groundImg = null;
   await _yieldStartup();
   buildDecor();
   await _yieldStartup();
@@ -8511,6 +8548,7 @@ async function ensureWorldInit() {
   applyQualitySetting();
 }
 (async function boot() {
+  const mobile = IS_MOBILE || isMobile;
   loadSettings();
   if (Settings.quality === 'low') Quality.level = 0;
   handleViewportChange();
@@ -8525,46 +8563,47 @@ async function ensureWorldInit() {
   UI.init();
   const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); });
   Loading.set(15, 'The colony is waking up...');
-  if (IS_MOBILE) {
+  if (mobile) {
     const hsp = $('home-sparks');
     if (hsp) { hsp.width = 1; hsp.height = 1; }
+    Loading.set(55, 'Painting the kingdom...');
   } else {
     await ensureWorldInit();
     rebuildNest(true); refreshBuildArea(); setupMoundAnts();
     requestAnimationFrame(frame);
-  }
-  const homeArt = IS_MOBILE
-    ? Array.from($('menu').querySelectorAll('.h-ch img')).map((im) => (im.complete ? Promise.resolve() : new Promise((res) => { im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); setTimeout(res, 2500); })).then(() => Loading.set(Loading.p + 6)))
-    : ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
-  const groundReady = loadImage('assets/ground.webp').then((img) => {
-    _groundImg = img;
-    if (img && (!IS_MOBILE || _worldInited)) buildGround(img);
-  });
-  if (!IS_MOBILE) {
+    const homeArt = ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
+    const groundReady = loadImage('assets/ground.webp').then((img) => {
+      _groundImg = img;
+      if (img) buildGround(img);
+    });
     await groundReady;
     Loading.set(Loading.p + 8, 'Painting the kingdom...');
     try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
-  } else {
-    Loading.set(Loading.p + 18, 'Painting the kingdom...');
+    await Promise.all(homeArt);
+    homeArt.length = 0;
   }
-  await Promise.all(homeArt);
-  homeArt.length = 0;
   const bootT0 = performance.now();
-  await new Promise((r) => { const t = () => { const k = Math.min(1, (performance.now() - bootT0) / (IS_MOBILE ? 700 : 1400)); Loading.set(Loading.p + (100 - Loading.p) * k * 0.2); if (k < 1) requestAnimationFrame(t); else r(); }; t(); });
+  await new Promise((r) => { const t = () => { const k = Math.min(1, (performance.now() - bootT0) / (mobile ? 380 : 1400)); Loading.set(Loading.p + (100 - Loading.p) * k * 0.25); if (k < 1) requestAnimationFrame(t); else r(); }; t(); });
   Loading.set(100, 'Welcome, little ruler.');
-  await new Promise((r) => setTimeout(r, 120));
+  await new Promise((r) => setTimeout(r, mobile ? 50 : 120));
   if (location.search.includes('debug')) $('debug').classList.remove('hidden');
   await sdkReady;
   Platform.loadingStop();
-  if (IS_MOBILE) {
+  if (mobile) {
     last = performance.now();
     requestAnimationFrame(frame);
   }
   // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
-  if (!IS_MOBILE) Audio.init();
+  if (!mobile) Audio.init();
   _booting = false;
-  showMenu();
-  Loading.close();
+  if (mobile) {
+    Loading.close();
+    await new Promise((r) => setTimeout(r, 60));
+    showMenu();
+  } else {
+    showMenu();
+    Loading.close();
+  }
 })();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
