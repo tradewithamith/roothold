@@ -7191,53 +7191,32 @@ const Home = {
       r: fire ? 2 + Math.random() * 1.6 : 0.8 + Math.random() * 1.4, fire, t: 0, f: 0.4 + Math.random(), tw: 1 + Math.random() * 3, ph: Math.random() * 6 };
   },
 };
-const TIPS = [
-  'Queen Myrra: farms make coins even while you plan.',
-  'Fences slow raiders. Traps hit hardest behind them.',
-  'Grow the nest to clear more jungle and unlock new defenses.',
-  'Elite raiders glow. Focus your strongest towers on them.',
-  'Train the colony to make workers faster and soldiers tougher.',
-  'Raiders come out of the trees from every side.',
-];
 const Loading = {
   shown: true, p: 0, _running: false, _closeTimer: 0, _runId: 0,
-  set(p, tip) {
-    this.p = Math.max(this.p, p);
-    $('ld-fill').style.width = `calc(${this.p}% - 4px)`;
-    document.querySelector('.ld-ant').style.left = `${this.p}%`;
-    $('ld-pct').textContent = `${Math.round(this.p)}%`;
-    if (tip) $('ld-tip').textContent = tip;
+  set(p) {
+    this.p = clamp(Math.max(this.p, Number(p) || 0), 0, 100);
+    const fill = $('ld-fill'), pct = $('ld-pct');
+    if (fill) fill.style.width = `${this.p}%`;
+    if (pct) pct.textContent = `${Math.round(this.p)}%`;
   },
   open() {
     clearTimeout(this._closeTimer); this._closeTimer = 0;
-    const el = $('loading'); this.p = 0; this.set(0, TIPS[(Math.random() * TIPS.length) | 0]);
-    el.classList.remove('hidden', 'out');
-    const img = el.querySelector('.ld-img');
-    if (img && (!img.getAttribute('src') || img.getAttribute('src') === BLANK_IMG)) img.src = 'assets/home/loading.webp';
-    if (img) { img.style.animation = 'none'; void img.offsetWidth; img.style.animation = ''; }
+    const el = $('loading'); this.p = 0; this.set(0);
+    if (el) el.classList.remove('hidden', 'out');
     this.shown = true;
   },
   close() {
     clearTimeout(this._closeTimer);
-    const el = $('loading'); el.classList.add('out'); this.shown = false;
-    const mobile = IS_MOBILE || isMobile;
-    if (mobile) {
-      const img = el.querySelector('.ld-img');
-      if (img) img.src = BLANK_IMG;
-    }
+    const el = $('loading');
+    if (el) el.classList.add('out');
+    this.shown = false;
     this._closeTimer = setTimeout(() => {
       this._closeTimer = 0;
-      if (!this.shown) {
-        el.classList.add('hidden');
-        if (mobile) {
-          const img = el.querySelector('.ld-img');
-          if (img) img.src = BLANK_IMG;
-        }
-      }
-    }, mobile ? 260 : 720);
+      if (!this.shown && el) el.classList.add('hidden');
+    }, 200);
   },
-  // show the kingdom while the base loads, then reveal the game
-  run(work, ms = 1900) {
+  // show minimal studio splash while world assets & base load, then reveal the game
+  run(work, ms = 650) {
     if (this._running || _booting) return;
     this._running = true;
     const runId = ++this._runId;
@@ -7270,13 +7249,13 @@ const Loading = {
           UI.toast('Failed to load kingdom. Please try again.', true);
         }
       }
-      setTimeout(() => { if (runId === this._runId) this.close(); }, 150);
+      setTimeout(() => { if (runId === this._runId) this.close(); }, 100);
     };
     const tick = () => {
       if (finished || runId !== this._runId) return;
       const k = Math.min(1, (performance.now() - t0) / ms);
       this.set(workDone ? k * 100 : Math.min(92, k * 100));
-      if (!did && k > 0.45) startWork();
+      if (!did && k > 0.06) startWork();
       if (k < 1 || !workDone) {
         rafId = requestAnimationFrame(tick);
       } else {
@@ -7288,7 +7267,7 @@ const Loading = {
       fallbackTimer = setTimeout(() => {
         if (finished || runId !== this._runId) return;
         const elapsed = performance.now() - t0;
-        if (elapsed >= ms * 0.45 && !did) startWork();
+        if (elapsed >= ms * 0.06 && !did) startWork();
         if (elapsed >= ms && workDone) finishRun();
         else scheduleFallback();
       }, 250);
@@ -8647,6 +8626,7 @@ async function ensureWorldInit() {
 }
 (async function boot() {
   const mobile = IS_MOBILE || isMobile;
+  const bootT0 = performance.now();
   let frameStarted = false;
   try {
     loadSettings();
@@ -8662,48 +8642,38 @@ async function ensureWorldInit() {
     if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportChange, { passive: true });
     UI.init();
     const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); }).catch((e) => console.warn('platform', e));
-    Loading.set(15, 'The colony is waking up...');
+    Loading.set(15);
     if (mobile) {
       const hsp = $('home-sparks');
       if (hsp) { hsp.width = 1; hsp.height = 1; }
-      Loading.set(55, 'Painting the kingdom...');
+      Loading.set(60);
     } else {
       try {
         await ensureWorldInit();
         rebuildNest(true); refreshBuildArea(); setupMoundAnts();
       } catch (e) { console.warn('world boot', e); }
+      Loading.set(45);
       requestAnimationFrame(frame);
       frameStarted = true;
-      const homeArt = ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`, 6000).then(() => Loading.set(Loading.p + 5)));
+      const homeArt = ['bg', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`, 4500));
       const groundReady = loadImage('assets/ground.webp', 6000).then((img) => {
         _groundImg = img;
         if (img) try { buildGround(img); } catch (e) { console.warn('ground', e); }
       });
       await groundReady;
-      Loading.set(Loading.p + 8, 'Painting the kingdom...');
+      Loading.set(65);
       try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
-      await Promise.all(homeArt);
+      Loading.set(82);
+      await withTimeout(Promise.all(homeArt), 4500);
       homeArt.length = 0;
+      Loading.set(92);
     }
-    const bootDur = mobile ? 380 : 1400;
-    const bootT0 = performance.now();
-    await new Promise((r) => {
-      let done = false;
-      const finish = () => { if (!done) { done = true; r(); } };
-      const tm = setTimeout(finish, bootDur + 150);
-      const t = () => {
-        if (done) return;
-        const k = Math.min(1, (performance.now() - bootT0) / bootDur);
-        Loading.set(Loading.p + (100 - Loading.p) * k * 0.25);
-        if (k < 1) requestAnimationFrame(t);
-        else { clearTimeout(tm); finish(); }
-      };
-      t();
-    });
-    Loading.set(100, 'Welcome, little ruler.');
-    await new Promise((r) => setTimeout(r, mobile ? 50 : 120));
+    await withTimeout(sdkReady, mobile ? 2000 : 3000);
+    Loading.set(100);
+    const minSplashMs = mobile ? 360 : 420;
+    const remSplash = Math.max(0, minSplashMs - (performance.now() - bootT0));
+    await new Promise((r) => setTimeout(r, Math.max(mobile ? 60 : 120, remSplash)));
     if (location.search.includes('debug')) $('debug').classList.remove('hidden');
-    await withTimeout(sdkReady, 3000);
     Platform.loadingStop();
     if (!frameStarted) {
       last = performance.now();
