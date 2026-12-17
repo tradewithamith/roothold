@@ -1351,6 +1351,14 @@ const Store = {
 function loadSettings() { try { const s = JSON.parse(Store.get(SETTINGS_KEY) || 'null'); if (s) Object.assign(Settings, s); } catch (e) { /* ignore */ } }
 function saveSettings() { Store.set(SETTINGS_KEY, JSON.stringify(Settings)); }
 
+function withTimeout(promise, ms, fallback) {
+  let timer = 0;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((res) => { timer = setTimeout(() => res(fallback), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 const Platform = {
   sdk: null,
   initialized: false,
@@ -1382,7 +1390,7 @@ const Platform = {
             const done = () => { tag.dataset.cgDone = '1'; res(); };
             tag.addEventListener('load', done, { once: true });
             tag.addEventListener('error', done, { once: true });
-            setTimeout(done, 2500);
+            setTimeout(done, 1800);
           });
           sdk = window.CrazyGames && window.CrazyGames.SDK;
         }
@@ -1394,7 +1402,8 @@ const Platform = {
         return;
       }
       try {
-        await sdk.init();
+        const initRes = await withTimeout(sdk.init(), 2500, '__cg_timeout');
+        if (initRes === '__cg_timeout') throw new Error('CrazyGames SDK init timed out');
         this.initialized = true;
         this.environment = sdk.environment || 'disabled';
         if (this.environment === 'disabled') {
@@ -1409,7 +1418,7 @@ const Platform = {
           if (sdk.game && sdk.game.settings) follow(sdk.game.settings);
           if (sdk.game && typeof sdk.game.addSettingsChangeListener === 'function') sdk.game.addSettingsChangeListener(follow);
         } catch (e) { /* ignore */ }
-        await this.refreshAdblock();
+        await withTimeout(this.refreshAdblock(), 1500, false);
       } catch (e) {
         this.sdk = null;
         this.environment = 'disabled';
@@ -1427,7 +1436,7 @@ const Platform = {
       return false;
     }
     try {
-      this.adblock = !!(await this.sdk.ad.hasAdblock());
+      this.adblock = !!(await withTimeout(this.sdk.ad.hasAdblock(), 1500, false));
     } catch (e) {
       this.adblock = false;
     }
@@ -2004,6 +2013,7 @@ function refreshBuildArea() {
 const Jungle = {
   props: [], meshes: [], half: 0, floorHalf: 0, floorTarget: 0, falling: [], clearing: null, ready: false,
   init() {
+    if (this.ready) return;
     const MJ = MODELS.JG;
     const sway = (m, str, mode) => (IS_MOBILE ? m : MODELS.attachWindSway(m, str, mode));
     const defs = {
@@ -2578,6 +2588,7 @@ const WallRender = {
   group: new T3.Group(), mats: [], dark: [], baseMats: [], baseDark: [], geos: null,
   _cPostNight: new T3.Color(0x4a7aa6), _cLinkNight: new T3.Color(0x23646c), _cEmNight: new T3.Color(0x123244),
   init() {
+    if (this.geos) return;
     scene.add(this.group);
     this.geos = {
       cyl: new T3.CylinderGeometry(0.5, 0.56, 1, 8).translate(0, 0.5, 0),
@@ -4169,6 +4180,7 @@ function setupMoundAnts() {
   }
 }
 function updateMoundAnts(dt) {
+  if (!moundAnts.length || nestTier < 1) return;
   const s = NestCfg.scale(Game.nest.level), r = MODELS.NEST_R[nestTier - 1] * s, h = MODELS.NEST_HT[nestTier - 1] * s;
   for (const a of moundAnts) {
     a.ang += a.sp * a.dir * dt;
@@ -7188,7 +7200,7 @@ const TIPS = [
   'Raiders come out of the trees from every side.',
 ];
 const Loading = {
-  shown: true, p: 0,
+  shown: true, p: 0, _running: false, _closeTimer: 0, _runId: 0,
   set(p, tip) {
     this.p = Math.max(this.p, p);
     $('ld-fill').style.width = `calc(${this.p}% - 4px)`;
@@ -7197,21 +7209,24 @@ const Loading = {
     if (tip) $('ld-tip').textContent = tip;
   },
   open() {
+    clearTimeout(this._closeTimer); this._closeTimer = 0;
     const el = $('loading'); this.p = 0; this.set(0, TIPS[(Math.random() * TIPS.length) | 0]);
     el.classList.remove('hidden', 'out');
     const img = el.querySelector('.ld-img');
     if (img && (!img.getAttribute('src') || img.getAttribute('src') === BLANK_IMG)) img.src = 'assets/home/loading.webp';
-    img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';
+    if (img) { img.style.animation = 'none'; void img.offsetWidth; img.style.animation = ''; }
     this.shown = true;
   },
   close() {
+    clearTimeout(this._closeTimer);
     const el = $('loading'); el.classList.add('out'); this.shown = false;
     const mobile = IS_MOBILE || isMobile;
     if (mobile) {
       const img = el.querySelector('.ld-img');
       if (img) img.src = BLANK_IMG;
     }
-    setTimeout(() => {
+    this._closeTimer = setTimeout(() => {
+      this._closeTimer = 0;
       if (!this.shown) {
         el.classList.add('hidden');
         if (mobile) {
@@ -7223,20 +7238,63 @@ const Loading = {
   },
   // show the kingdom while the base loads, then reveal the game
   run(work, ms = 1900) {
+    if (this._running || _booting) return;
+    this._running = true;
+    const runId = ++this._runId;
     this.open(); Home.hide();
-    const t0 = performance.now(); let did = false; let workDone = false;
+    const t0 = performance.now(); let did = false; let workDone = false; let workFailed = false;
+    let rafId = 0, fallbackTimer = 0, finished = false;
+    const startWork = () => {
+      if (did) return;
+      did = true;
+      try {
+        Promise.resolve(work())
+          .catch((e) => { console.error(e); workFailed = true; })
+          .finally(() => { workDone = true; tick(); });
+      } catch (e) {
+        console.error(e);
+        workFailed = true;
+        workDone = true;
+      }
+    };
+    const finishRun = () => {
+      if (finished || runId !== this._runId) return;
+      finished = true;
+      cancelAnimationFrame(rafId);
+      clearTimeout(fallbackTimer);
+      this.set(100);
+      this._running = false;
+      if (workFailed || (typeof Game !== 'undefined' && Game.mode === 'menu')) {
+        if (typeof showMenu === 'function') showMenu();
+        if (workFailed && typeof UI !== 'undefined' && UI.toast) {
+          UI.toast('Failed to load kingdom. Please try again.', true);
+        }
+      }
+      setTimeout(() => { if (runId === this._runId) this.close(); }, 150);
+    };
     const tick = () => {
+      if (finished || runId !== this._runId) return;
       const k = Math.min(1, (performance.now() - t0) / ms);
       this.set(workDone ? k * 100 : Math.min(92, k * 100));
-      if (!did && k > 0.45) {
-        did = true;
-        try {
-          Promise.resolve(work()).catch((e) => console.error(e)).finally(() => { workDone = true; });
-        } catch (e) { console.error(e); workDone = true; }
+      if (!did && k > 0.45) startWork();
+      if (k < 1 || !workDone) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        finishRun();
       }
-      if (k < 1 || !workDone) requestAnimationFrame(tick); else { this.set(100); setTimeout(() => this.close(), 150); }
     };
-    requestAnimationFrame(tick);
+    const scheduleFallback = () => {
+      if (finished || runId !== this._runId) return;
+      fallbackTimer = setTimeout(() => {
+        if (finished || runId !== this._runId) return;
+        const elapsed = performance.now() - t0;
+        if (elapsed >= ms * 0.45 && !did) startWork();
+        if (elapsed >= ms && workDone) finishRun();
+        else scheduleFallback();
+      }, 250);
+    };
+    rafId = requestAnimationFrame(tick);
+    scheduleFallback();
   },
 };
 
@@ -7508,8 +7566,8 @@ const UI = {
     this.pvpRivalsEdges = this.bindScroll($('pvp-rivals-grid'));
     this.pvpRaidsEdges = this.bindScroll($('pvp-raids-list'));
     // menu
-    $('btn-new').onclick = () => { Audio.init(); Audio.sfx('click'); tryLockLandscape(); if (readSave()) this.confirm('Start a new kingdom?', 'Your saved base will be replaced.', () => Loading.run(newGame)); else Loading.run(newGame); };
-    $('btn-continue').onclick = () => { Audio.init(); Audio.sfx('click'); tryLockLandscape(); Loading.run(continueGame); };
+    $('btn-new').onclick = () => { if (_booting || Loading._running) return; Audio.init(); Audio.sfx('click'); tryLockLandscape(); if (readSave()) this.confirm('Start a new kingdom?', 'Your saved base will be replaced.', () => Loading.run(newGame)); else Loading.run(newGame); };
+    $('btn-continue').onclick = () => { if (_booting || Loading._running) return; Audio.init(); Audio.sfx('click'); tryLockLandscape(); Loading.run(continueGame); };
     $('rotate').onclick = () => tryLockLandscape();
     $('btn-menu-settings').onclick = () => this.openSettings('menu');
     $('btn-menu-controls').onclick = () => this.openControls('menu');
@@ -7573,7 +7631,7 @@ const UI = {
         }
       });
     };
-    $('confirm-yes').onclick = () => { $('confirm').classList.add('hidden'); const cb = this.confirmCb; this.confirmCb = null; if (cb) cb(); Platform.syncGameplay(); };
+    $('confirm-yes').onclick = () => { if (_booting || Loading._running) return; $('confirm').classList.add('hidden'); const cb = this.confirmCb; this.confirmCb = null; if (cb) cb(); Platform.syncGameplay(); };
     $('confirm-no').onclick = () => { $('confirm').classList.add('hidden'); this.confirmCb = null; Platform.syncGameplay(); };
     // tabs
     $('shop-tabs').innerHTML = SHOP_TABS.map((t) => `<button data-tab="${t.key}">${t.label}</button>`).join('');
@@ -8259,43 +8317,62 @@ async function loadWorld(d) {
   if (IS_MOBILE && typeof LeafTransitionController !== 'undefined') {
     setTimeout(() => LeafTransitionController.warmUp(), 3500);
   }
-  Game.coins = d ? d.coins : START_COINS;
-  Game.battle = d ? d.battle : 1;
-  Game.retry = d ? d.retry || 0 : 0;
-  Game.stats = Object.assign({ kills: 0, wins: 0, losses: 0, best: 0, bestPower: 0, seen: {}, trapsPlaced: 0, wallsBuilt: 0, wallsUpgraded: 0, buildingsBuilt: 0, bossKills: 0, lv25BossKilled: 0, skillsUsed: 0, stormsWon: 0, nightsWon: 0, flawlessWins: 0, maxCombo: 0, seasonsWon: {} }, d ? d.stats : {});
-  if (!Game.stats.seen) Game.stats.seen = {};
-  if (!Game.stats.seasonsWon) Game.stats.seasonsWon = {};
-  Game.ants = Object.assign({ worker: 1, soldier: 0, leader: 0, queen: 0 }, d && d.ants ? d.ants : {});
-  Game.royal = d ? d.royal || 0 : 0;
-  Game.skins = {
-    unlocked: Object.assign({ nest: ['default'], queen: ['default'], leader: ['default'], soldier: ['default'] }, d && d.skins && d.skins.unlocked ? d.skins.unlocked : {}),
-    equipped: Object.assign({ nest: 'default', queen: 'default', leader: 'default', soldier: 'default' }, d && d.skins && d.skins.equipped ? d.skins.equipped : {}),
+  const safeObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const safeNum = (v, fb, min = -Infinity, max = Infinity) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? clamp(n, min, max) : fb;
   };
-  Game.questsClaimed = Object.assign({}, d && d.questsClaimed ? d.questsClaimed : {});
-  Game.achClaimed = Object.assign({}, d && d.achClaimed ? d.achClaimed : {});
-  Game.storyClaimed = Object.assign({}, d && d.storyClaimed ? d.storyClaimed : {});
-  Game.storySeen = Object.assign({}, d && d.storySeen ? d.storySeen : {});
-  Game.weekly = d && d.weekly ? Object.assign({}, d.weekly) : { week: Leaderboard.getWeekKey(), bestPower: 0, wins: 0, bosses: 0 };
-  Game.daily = d && d.daily ? Object.assign({}, d.daily) : null;
-  Game.profile = d && d.profile ? Object.assign({ level: 1, xp: 0, name: 'Sovereign' }, d.profile) : { level: Math.max(1, 1 + Math.floor(((d ? d.nest : 1) - 1) / 3)), xp: 0, name: 'Sovereign' };
-  Game.army = d && d.army ? Object.assign({ pvpTroops: {}, unitLevels: {}, formation: 'wedge' }, d.army) : { pvpTroops: {}, unitLevels: {}, formation: 'wedge' };
-  Game.pvp = d && d.pvp ? Object.assign({ rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] }, d.pvp, { rivals: [] }) : { rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] };
+  const nestLv = d ? Math.floor(safeNum(d.nest, 1, 1, MAX_NEST)) : 1;
+  Game.coins = d ? Math.max(0, Math.floor(safeNum(d.coins, START_COINS, 0))) : START_COINS;
+  Game.battle = d ? Math.max(1, Math.floor(safeNum(d.battle, 1, 1))) : 1;
+  Game.retry = d ? Math.max(0, Math.floor(safeNum(d.retry, 0, 0))) : 0;
+  Game.stats = Object.assign({ kills: 0, wins: 0, losses: 0, best: 0, bestPower: 0, seen: {}, trapsPlaced: 0, wallsBuilt: 0, wallsUpgraded: 0, buildingsBuilt: 0, bossKills: 0, lv25BossKilled: 0, skillsUsed: 0, stormsWon: 0, nightsWon: 0, flawlessWins: 0, maxCombo: 0, seasonsWon: {} }, d ? safeObj(d.stats) : {});
+  if (!Game.stats.seen || typeof Game.stats.seen !== 'object') Game.stats.seen = {};
+  if (!Game.stats.seasonsWon || typeof Game.stats.seasonsWon !== 'object') Game.stats.seasonsWon = {};
+  Game.ants = Object.assign({ worker: 1, soldier: 0, leader: 0, queen: 0 }, d ? safeObj(d.ants) : {});
+  for (const ak of ['worker', 'soldier', 'leader', 'queen']) Game.ants[ak] = Math.max(ak === 'worker' ? 1 : 0, Math.floor(safeNum(Game.ants[ak], ak === 'worker' ? 1 : 0, 0)));
+  Game.royal = d ? Math.max(0, Math.floor(safeNum(d.royal, 0, 0))) : 0;
+  const dSkins = d ? safeObj(d.skins) : {};
+  const dUnl = safeObj(dSkins.unlocked);
+  const dEq = safeObj(dSkins.equipped);
+  Game.skins = {
+    unlocked: {
+      nest: Array.isArray(dUnl.nest) && dUnl.nest.length ? dUnl.nest : ['default'],
+      queen: Array.isArray(dUnl.queen) && dUnl.queen.length ? dUnl.queen : ['default'],
+      leader: Array.isArray(dUnl.leader) && dUnl.leader.length ? dUnl.leader : ['default'],
+      soldier: Array.isArray(dUnl.soldier) && dUnl.soldier.length ? dUnl.soldier : ['default'],
+    },
+    equipped: Object.assign({ nest: 'default', queen: 'default', leader: 'default', soldier: 'default' }, dEq),
+  };
+  Game.questsClaimed = Object.assign({}, d ? safeObj(d.questsClaimed) : {});
+  Game.achClaimed = Object.assign({}, d ? safeObj(d.achClaimed) : {});
+  Game.storyClaimed = Object.assign({}, d ? safeObj(d.storyClaimed) : {});
+  Game.storySeen = Object.assign({}, d ? safeObj(d.storySeen) : {});
+  Game.weekly = d && d.weekly && typeof d.weekly === 'object' ? Object.assign({ week: Leaderboard.getWeekKey(), bestPower: 0, wins: 0, bosses: 0 }, d.weekly) : { week: Leaderboard.getWeekKey(), bestPower: 0, wins: 0, bosses: 0 };
+  Game.daily = d && d.daily && typeof d.daily === 'object' ? Object.assign({}, d.daily) : null;
+  Game.profile = d && d.profile && typeof d.profile === 'object' ? Object.assign({ level: 1, xp: 0, name: 'Sovereign' }, d.profile) : { level: Math.max(1, 1 + Math.floor((nestLv - 1) / 3)), xp: 0, name: 'Sovereign' };
+  Game.army = d && d.army && typeof d.army === 'object' ? Object.assign({ pvpTroops: {}, unitLevels: {}, formation: 'wedge' }, d.army) : { pvpTroops: {}, unitLevels: {}, formation: 'wedge' };
+  Game.pvp = d && d.pvp && typeof d.pvp === 'object' ? Object.assign({ rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] }, d.pvp, { rivals: [] }) : { rating: 1000, wins: 0, losses: 0, lastRivalIdx: -1, rivals: [] };
   Game.selectedBattleMode = d && d.selectedBattleMode === 'war' ? 'war' : 'colony';
   UI.selectedBattleMode = Game.selectedBattleMode;
   DualArmy.ensureState(Game);
   PvPArena.ensureState(Game);
-  Advisor.seen = d && d.tips ? d.tips : {}; Advisor.tut = d ? (d.tut ?? 99) : -1; Advisor.queue = [];
-  Game.nest = makeNest(d ? clamp(d.nest, 1, MAX_NEST) : 1);
+  Advisor.seen = d && d.tips && typeof d.tips === 'object' ? d.tips : {}; Advisor.tut = d ? (d.tut ?? 99) : -1; Advisor.queue = [];
+  Game.nest = makeNest(nestLv);
   applyNestStats();
   rebuildNest(true); refreshBuildArea(); Jungle.finishClear(true); Jungle.setHalf(NestCfg.buildHalf(Game.nest.level), false);
   rebuildOcc();
   if (d && Array.isArray(d.b)) {
     let spawned = 0;
-    for (const [type, gx, gy, level, stored] of d.b) {
+    for (const row of d.b) {
+      if (!Array.isArray(row)) continue;
+      const [type, gx, gy, level, stored] = row;
       if (!BUILD[type]) continue;
-      const b = placeBuilding(type, gx, gy, { free: true, silent: true });
+      const nx = Number(gx), ny = Number(gy);
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
+      const b = placeBuilding(type, Math.floor(nx), Math.floor(ny), { free: true, silent: true });
       if (!b) continue;
-      b.level = clamp(level | 0, 1, type === 'wall' ? 12 : 10); b.stored = stored || 0;
+      b.level = clamp(Math.floor(Number(level) || 1), 1, type === 'wall' ? 12 : 10); b.stored = Math.max(0, Number(stored) || 0);
       b.hp = 0; b.maxHp = 1; applyLevelStats(b); b.hp = b.maxHp;
       if (type !== 'wall') setBuildingModel(b);
       if (++spawned % 8 === 0) await _yieldStartup();
@@ -8340,11 +8417,11 @@ function showMenu() {
   const d = readSave();
   $('btn-continue').classList.toggle('hidden', !d);
   $('btn-new').textContent = d ? 'New Game' : 'Start';
-  $('menu-save').textContent = d ? `Saved kingdom: Nest Lv ${d.nest}${d.royal ? ` · Royal Rank ${d.royal}` : ''} · Battle ${d.battle}` : '';
+  $('menu-save').textContent = d ? `Saved kingdom: Nest Lv ${d.nest || 1}${d.royal ? ` · Royal Rank ${d.royal}` : ''} · Battle ${d.battle || 1}` : '';
+  $('menu').classList.remove('hidden');
   Home.show();
   UI.refreshMenuUser();
   Leaderboard.refreshUser().then(() => UI.refreshMenuUser());
-  $('menu').classList.remove('hidden');
   if (IS_MOBILE || isMobile) resize();
   Platform.gameplayStop();
 }
@@ -8479,7 +8556,17 @@ window.__roothold = { Game, BUILD, NestCfg, BattleCfg, ENEMY, WALL_TIERS, WallCf
 /* ------------------------------------------------------------------ */
 /* 20. Boot                                                             */
 /* ------------------------------------------------------------------ */
-function loadImage(src) { return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
+function loadImage(src, timeoutMs = 6000) {
+  return new Promise((res) => {
+    let settled = false;
+    const im = new Image();
+    const finish = (v) => { if (settled) return; settled = true; clearTimeout(tm); res(v); };
+    const tm = timeoutMs > 0 ? setTimeout(() => finish(null), timeoutMs) : 0;
+    im.onload = () => finish(im);
+    im.onerror = () => finish(null);
+    im.src = src;
+  });
+}
 function tryLockLandscape() {
   if (!IS_MOBILE || Platform.environment === 'crazygames') return;
   try {
@@ -8532,77 +8619,118 @@ function handleViewportChange() {
   checkRotate();
   if (typeof Tutorial !== 'undefined') Tutorial.reposition();
 }
-let _worldInited = false, _groundImg = null;
+let _worldInited = false, _worldInitPromise = null, _groundImg = null, _decorInited = false;
 async function ensureWorldInit() {
   if (_worldInited) return;
-  _worldInited = true;
-  if ((IS_MOBILE || isMobile) && !_groundImg) {
-    _groundImg = await loadImage('assets/ground.webp');
-  }
-  buildGround(_groundImg || null);
-  if (IS_MOBILE || isMobile) _groundImg = null;
-  await _yieldStartup();
-  buildDecor();
-  await _yieldStartup();
-  WallRender.init();
-  applyQualitySetting();
+  if (_worldInitPromise) return _worldInitPromise;
+  _worldInitPromise = (async () => {
+    try {
+      if ((IS_MOBILE || isMobile) && !_groundImg) {
+        _groundImg = await loadImage('assets/ground.webp', 6000);
+      }
+      buildGround(_groundImg || null);
+      if (IS_MOBILE || isMobile) _groundImg = null;
+      await _yieldStartup();
+      if (!_decorInited) {
+        buildDecor();
+        _decorInited = true;
+      }
+      await _yieldStartup();
+      WallRender.init();
+      applyQualitySetting();
+      _worldInited = true;
+    } finally {
+      _worldInitPromise = null;
+    }
+  })();
+  return _worldInitPromise;
 }
 (async function boot() {
   const mobile = IS_MOBILE || isMobile;
-  loadSettings();
-  if (Settings.quality === 'low') Quality.level = 0;
-  handleViewportChange();
-  window.addEventListener('resize', handleViewportChange, { passive: true });
-  window.addEventListener('orientationchange', () => {
-    resetPointerState();
+  let frameStarted = false;
+  try {
+    loadSettings();
+    if (Settings.quality === 'low') Quality.level = 0;
     handleViewportChange();
-    setTimeout(handleViewportChange, 120);
-    setTimeout(handleViewportChange, 360);
-  }, { passive: true });
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportChange, { passive: true });
-  UI.init();
-  const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); });
-  Loading.set(15, 'The colony is waking up...');
-  if (mobile) {
-    const hsp = $('home-sparks');
-    if (hsp) { hsp.width = 1; hsp.height = 1; }
-    Loading.set(55, 'Painting the kingdom...');
-  } else {
-    await ensureWorldInit();
-    rebuildNest(true); refreshBuildArea(); setupMoundAnts();
-    requestAnimationFrame(frame);
-    const homeArt = ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`).then(() => Loading.set(Loading.p + 5)));
-    const groundReady = loadImage('assets/ground.webp').then((img) => {
-      _groundImg = img;
-      if (img) buildGround(img);
+    window.addEventListener('resize', handleViewportChange, { passive: true });
+    window.addEventListener('orientationchange', () => {
+      resetPointerState();
+      handleViewportChange();
+      setTimeout(handleViewportChange, 120);
+      setTimeout(handleViewportChange, 360);
+    }, { passive: true });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportChange, { passive: true });
+    UI.init();
+    const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); }).catch((e) => console.warn('platform', e));
+    Loading.set(15, 'The colony is waking up...');
+    if (mobile) {
+      const hsp = $('home-sparks');
+      if (hsp) { hsp.width = 1; hsp.height = 1; }
+      Loading.set(55, 'Painting the kingdom...');
+    } else {
+      try {
+        await ensureWorldInit();
+        rebuildNest(true); refreshBuildArea(); setupMoundAnts();
+      } catch (e) { console.warn('world boot', e); }
+      requestAnimationFrame(frame);
+      frameStarted = true;
+      const homeArt = ['bg', 'loading', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`, 6000).then(() => Loading.set(Loading.p + 5)));
+      const groundReady = loadImage('assets/ground.webp', 6000).then((img) => {
+        _groundImg = img;
+        if (img) try { buildGround(img); } catch (e) { console.warn('ground', e); }
+      });
+      await groundReady;
+      Loading.set(Loading.p + 8, 'Painting the kingdom...');
+      try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
+      await Promise.all(homeArt);
+      homeArt.length = 0;
+    }
+    const bootDur = mobile ? 380 : 1400;
+    const bootT0 = performance.now();
+    await new Promise((r) => {
+      let done = false;
+      const finish = () => { if (!done) { done = true; r(); } };
+      const tm = setTimeout(finish, bootDur + 150);
+      const t = () => {
+        if (done) return;
+        const k = Math.min(1, (performance.now() - bootT0) / bootDur);
+        Loading.set(Loading.p + (100 - Loading.p) * k * 0.25);
+        if (k < 1) requestAnimationFrame(t);
+        else { clearTimeout(tm); finish(); }
+      };
+      t();
     });
-    await groundReady;
-    Loading.set(Loading.p + 8, 'Painting the kingdom...');
-    try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
-    await Promise.all(homeArt);
-    homeArt.length = 0;
-  }
-  const bootT0 = performance.now();
-  await new Promise((r) => { const t = () => { const k = Math.min(1, (performance.now() - bootT0) / (mobile ? 380 : 1400)); Loading.set(Loading.p + (100 - Loading.p) * k * 0.25); if (k < 1) requestAnimationFrame(t); else r(); }; t(); });
-  Loading.set(100, 'Welcome, little ruler.');
-  await new Promise((r) => setTimeout(r, mobile ? 50 : 120));
-  if (location.search.includes('debug')) $('debug').classList.remove('hidden');
-  await sdkReady;
-  Platform.loadingStop();
-  if (mobile) {
-    last = performance.now();
-    requestAnimationFrame(frame);
-  }
-  // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
-  if (!mobile) Audio.init();
-  _booting = false;
-  if (mobile) {
-    Loading.close();
-    await new Promise((r) => setTimeout(r, 60));
-    showMenu();
-  } else {
-    showMenu();
-    Loading.close();
+    Loading.set(100, 'Welcome, little ruler.');
+    await new Promise((r) => setTimeout(r, mobile ? 50 : 120));
+    if (location.search.includes('debug')) $('debug').classList.remove('hidden');
+    await withTimeout(sdkReady, 3000);
+    Platform.loadingStop();
+    if (!frameStarted) {
+      last = performance.now();
+      requestAnimationFrame(frame);
+      frameStarted = true;
+    }
+    // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
+    if (!mobile) {
+      try { Audio.init(); } catch (e) { console.warn('audio', e); }
+    }
+  } catch (e) {
+    console.error('Boot failure:', e);
+    if (!frameStarted) {
+      last = performance.now();
+      requestAnimationFrame(frame);
+    }
+  } finally {
+    _booting = false;
+    Platform.loadingStop();
+    if (mobile) {
+      Loading.close();
+      await new Promise((r) => setTimeout(r, 60));
+      showMenu();
+    } else {
+      showMenu();
+      Loading.close();
+    }
   }
 })();
 document.addEventListener('visibilitychange', () => {

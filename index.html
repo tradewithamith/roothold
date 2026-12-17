@@ -43,7 +43,7 @@
   if(window.visualViewport)window.visualViewport.addEventListener('resize',f);
 })();</script>
 <link rel="stylesheet" href="style.css">
-<script async src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<script async src="https://sdk.crazygames.com/crazygames-sdk-v3.js" onload="this.dataset.cgDone='1'" onerror="this.dataset.cgDone='1'"></script>
 </head>
 <body data-build="crazygames" data-ads="false">
 <div id="viewport">

@@ -1225,14 +1225,14 @@ body.grabbing, body.grabbing #game3d {
   .h-ch img, #menu.home h1, .home.play .ch-queen img { filter: none; }
   .home.play .ch-queen, .home.play .ch-mantis, .home.play .ch-leader,
   .home.play .ch-beetle, .home.play .ch-spider, .home.play .ch-soldiers,
-  .home.play .home-title, .home.play .h-bg, .home.play .h-veil {
+  .home.play .home-title, #menu.home.play .menu-inner, .home.play .h-bg, .home.play .h-veil {
     animation: none;
     transform: none;
     filter: none;
   }
   .home.play .ch-queen, .home.play .ch-mantis, .home.play .ch-leader,
   .home.play .ch-beetle, .home.play .ch-spider, .home.play .ch-soldiers,
-  .home.play .home-title, .home.play .h-bg { opacity: 1; }
+  .home.play .home-title, #menu.home.play .menu-inner, .home.play .h-bg { opacity: 1; }
   .home.play .h-veil { opacity: 0; }
   .home.play .ch-queen img { animation: none; }
   .h-fog.f-far, .h-fog.f-mid { display: none; }
@@ -2478,6 +2478,13 @@ html[data-mobile="1"] .home.play .ch-queen img {
 }
 html[data-mobile="1"] #menu.home .h-bg {
   animation: hFade 0.6s ease-out forwards;
+}
+html[data-mobile="1"] .home.play .home-title,
+html[data-mobile="1"] #menu.home.play .menu-inner {
+  animation: none;
+  transform: none;
+  filter: none;
+  opacity: 1;
 }
 
 @media (pointer: coarse) {
