@@ -1809,8 +1809,32 @@ function resize() {
   canvas3d.style.width = overlay.style.width = `${VIEW_W}px`; canvas3d.style.height = overlay.style.height = `${VIEW_H}px`;
   stage.style.transform = `translate(${-VIEW_W * SCALE / 2}px, ${-VIEW_H * SCALE / 2}px) scale(${SCALE})`;
   const mobile = IS_MOBILE || isMobile;
-  const mobScale = mobile ? Math.min(1.82, Math.max(1.08, 0.94 / SCALE)) : 1;
-  const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H); ds.setProperty('--ms', mobScale);
+  const root = document.documentElement;
+  let mobScale = 1;
+  if (mobile) {
+    root.setAttribute('data-mobile', '1');
+    let tier = 'wide';
+    if (vh > vw * 1.02) {
+      tier = 'portrait';
+      mobScale = Math.min(1.32, Math.max(1.08, 0.48 / SCALE));
+    } else if (vw >= 900 && vh >= 520) {
+      tier = 'tablet';
+      mobScale = Math.min(1.14, Math.max(1.0, 0.88 / SCALE));
+    } else if (vw <= 720) {
+      tier = 'narrow';
+      mobScale = Math.min(1.22, Math.max(1.06, 0.58 / SCALE));
+    } else if (vw <= 860) {
+      tier = 'standard';
+      mobScale = Math.min(1.18, Math.max(1.04, 0.60 / SCALE));
+    } else {
+      tier = 'wide';
+      mobScale = Math.min(1.14, Math.max(1.0, 0.62 / SCALE));
+    }
+    root.setAttribute('data-mob-tier', tier);
+  } else {
+    root.removeAttribute('data-mob-tier');
+  }
+  const ds = root.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H); ds.setProperty('--ms', mobScale);
   const maxDpr = (IS_IOS && IS_CRAZY) ? 1.0 : mobile ? (Quality.level === 2 ? 1.25 : Quality.level === 1 ? 1.05 : 0.9) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
   const rawDpr = Math.max(0.75, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
   if (mobile) {

@@ -1792,422 +1792,7 @@ body.mode-place #hub-wrap {
   animation: dotPulse 1.3s ease-in-out infinite;
 }
 
-/* ---------- Dedicated Responsive Mobile Landscape HUD (strictly scoped to data-mobile="1") ---------- */
-html[data-mobile="1"] #hud {
-  height: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(5px * var(--ms, 1)) calc(6px * var(--ms, 1));
-  z-index: 20;
-}
-html[data-mobile="1"] .hud-spacer { display: none; }
-html[data-mobile="1"] .hud-left,
-html[data-mobile="1"] .hud-right {
-  display: flex;
-  align-items: center;
-  gap: calc(4.5px * var(--ms, 1));
-}
-html[data-mobile="1"] .hud-left { flex: 0 1 auto; min-width: 0; }
-html[data-mobile="1"] .hud-right { flex: 0 0 auto; margin-left: auto; }
-
-/* Top HUD status pills (Coins, Nest HP, Battle, Power, Weather) scaled for instant readability */
-html[data-mobile="1"] .res,
-html[data-mobile="1"] .heart-box,
-html[data-mobile="1"] .wave-box,
-html[data-mobile="1"] .power-box,
-html[data-mobile="1"] .weather-pill {
-  height: clamp(56px, calc(50px * var(--ms, 1)), 90px);
-  border-radius: calc(10px * var(--ms, 1));
-}
-html[data-mobile="1"] .coins-box {
-  min-width: 0;
-  padding: calc(4px * var(--ms, 1)) calc(11px * var(--ms, 1)) calc(4px * var(--ms, 1)) calc(8px * var(--ms, 1));
-  gap: calc(6px * var(--ms, 1));
-}
-html[data-mobile="1"] .coins-box .coin-ico {
-  width: clamp(24px, calc(22px * var(--ms, 1)), 38px);
-  height: clamp(24px, calc(22px * var(--ms, 1)), 38px);
-  margin-left: 0;
-}
-html[data-mobile="1"] .coins-box .coin-ico::after {
-  width: 28%;
-  height: 40%;
-}
-html[data-mobile="1"] .heart-box {
-  width: clamp(168px, calc(136px * var(--ms, 1)), 245px);
-  min-width: clamp(152px, calc(122px * var(--ms, 1)), 220px);
-  padding: calc(4px * var(--ms, 1)) calc(10px * var(--ms, 1));
-  gap: calc(3.5px * var(--ms, 1));
-}
-html[data-mobile="1"] .heart-bar { height: clamp(8px, calc(6.5px * var(--ms, 1)), 12px); }
-html[data-mobile="1"] .wave-box,
-html[data-mobile="1"] .power-box {
-  padding: calc(4px * var(--ms, 1)) calc(10px * var(--ms, 1));
-}
-html[data-mobile="1"] .res-label { font-size: clamp(11px, calc(9px * var(--ms, 1)), 16px); letter-spacing: .08em; }
-html[data-mobile="1"] .coins-box .num,
-html[data-mobile="1"] .wave-box .num,
-html[data-mobile="1"] .power-box .num { font-size: clamp(19px, calc(16px * var(--ms, 1)), 29px); }
-html[data-mobile="1"] .heart-top .num { font-size: clamp(15px, calc(13px * var(--ms, 1)), 24px); }
-
-html[data-mobile="1"] .weather-pill {
-  padding: calc(4px * var(--ms, 1)) calc(10px * var(--ms, 1)) calc(4px * var(--ms, 1)) calc(8px * var(--ms, 1));
-  gap: calc(5px * var(--ms, 1));
-  max-width: clamp(154px, calc(118px * var(--ms, 1)), 214px);
-}
-html[data-mobile="1"] .weather-ico { font-size: clamp(18px, calc(15.5px * var(--ms, 1)), 28px); }
-html[data-mobile="1"] .weather-name { font-size: clamp(14px, calc(12px * var(--ms, 1)), 22px); }
-
-/* Top HUD action icons (Quests, Story, Rewards, Alerts, Speed, Pause, Settings): 48-56 physical CSS px touch targets */
-html[data-mobile="1"] .icon-btn {
-  width: clamp(54px, calc(52px * var(--ms, 1)), 96px);
-  height: clamp(54px, calc(52px * var(--ms, 1)), 96px);
-  border-radius: calc(11px * var(--ms, 1));
-  font-size: clamp(18px, calc(15px * var(--ms, 1)), 27px);
-}
-html[data-mobile="1"] .hud-mini {
-  width: auto;
-  min-width: clamp(56px, calc(54px * var(--ms, 1)), 98px);
-  height: clamp(54px, calc(52px * var(--ms, 1)), 96px);
-  padding: calc(4px * var(--ms, 1)) calc(7px * var(--ms, 1));
-  gap: calc(2px * var(--ms, 1));
-}
-html[data-mobile="1"] .icon-btn svg {
-  width: clamp(20px, calc(18px * var(--ms, 1)), 32px);
-  height: clamp(20px, calc(18px * var(--ms, 1)), 32px);
-}
-html[data-mobile="1"] .hud-mini small {
-  font-size: clamp(10.5px, calc(8.5px * var(--ms, 1)), 15.5px);
-  line-height: 1.05;
-}
-html[data-mobile="1"] .daily-btn .dot,
-html[data-mobile="1"] .hud-mini .dot {
-  top: calc(5px * var(--ms, 1));
-  right: calc(5px * var(--ms, 1));
-  width: clamp(8px, calc(6.5px * var(--ms, 1)), 12px);
-  height: clamp(8px, calc(6.5px * var(--ms, 1)), 12px);
-}
-
-/* Intelligent Left-Side Mobile Command Cluster (Shop, Colony Ants, War Army, Skins, Raid Log) */
-html[data-mobile="1"] #hub-wrap {
-  top: calc(64px * var(--ms, 1) + var(--safe-top));
-  left: calc(12px + var(--safe-left));
-  right: auto;
-  width: clamp(276px, calc(212px * var(--ms, 1)), 386px);
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(5.5px * var(--ms, 1));
-  max-height: calc(var(--lh, 720) * 1px - 208px - var(--safe-top) - var(--safe-bottom));
-  overflow-y: auto;
-  padding: 2px;
-}
-html[data-mobile="1"] .hub-card[data-hub="shop"] {
-  grid-column: 1 / -1;
-}
-html[data-mobile="1"] .hub-card {
-  width: 100%;
-  min-height: clamp(56px, calc(53px * var(--ms, 1)), 96px);
-  padding: calc(5px * var(--ms, 1)) calc(8px * var(--ms, 1));
-  gap: calc(6px * var(--ms, 1));
-  border-radius: calc(11px * var(--ms, 1));
-}
-html[data-mobile="1"] .hub-card:hover { transform: none; }
-html[data-mobile="1"] .hub-ico {
-  width: clamp(32px, calc(26px * var(--ms, 1)), 46px);
-  height: clamp(32px, calc(26px * var(--ms, 1)), 46px);
-  border-radius: calc(8px * var(--ms, 1));
-}
-html[data-mobile="1"] .hub-ico svg {
-  width: 60%;
-  height: 60%;
-}
-html[data-mobile="1"] .hub-copy b {
-  font-size: clamp(14px, calc(11.5px * var(--ms, 1)), 20px);
-  white-space: normal;
-  line-height: 1.08;
-}
-html[data-mobile="1"] .hub-copy small {
-  font-size: clamp(11px, calc(8.5px * var(--ms, 1)), 15px);
-  white-space: normal;
-  line-height: 1.1;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-html[data-mobile="1"] .hub-dot {
-  top: calc(5px * var(--ms, 1));
-  right: calc(5px * var(--ms, 1));
-  width: clamp(8px, calc(6.5px * var(--ms, 1)), 12px);
-  height: clamp(8px, calc(6.5px * var(--ms, 1)), 12px);
-}
-
-/* Bottom Bar: Nest Button (Left), Placement Chip (Center), Skills & Start Battle (Right) */
-html[data-mobile="1"] #bottombar {
-  height: auto;
-  align-items: flex-end;
-  gap: calc(8px * var(--ms, 1));
-}
-html[data-mobile="1"] .nest-btn {
-  min-height: clamp(72px, calc(58px * var(--ms, 1)), 106px);
-  padding: calc(5px * var(--ms, 1)) calc(13px * var(--ms, 1)) calc(5px * var(--ms, 1)) calc(8px * var(--ms, 1));
-  gap: calc(7px * var(--ms, 1));
-  border-radius: calc(12px * var(--ms, 1));
-}
-html[data-mobile="1"] .nest-btn img {
-  height: clamp(50px, calc(42px * var(--ms, 1)), 76px);
-  max-width: clamp(66px, calc(52px * var(--ms, 1)), 96px);
-}
-html[data-mobile="1"] .nest-btn .nb-lvl { font-size: clamp(16px, calc(12.5px * var(--ms, 1)), 23px); }
-html[data-mobile="1"] .nb-cost { font-size: clamp(14px, calc(11px * var(--ms, 1)), 20px); }
-html[data-mobile="1"] .nb-cost .coin-ico.sm {
-  width: clamp(17px, calc(13.5px * var(--ms, 1)), 24px);
-  height: clamp(17px, calc(13.5px * var(--ms, 1)), 24px);
-}
-
-html[data-mobile="1"] .place-chip {
-  height: auto;
-  min-height: clamp(64px, calc(50px * var(--ms, 1)), 92px);
-  padding: calc(6px * var(--ms, 1)) calc(10px * var(--ms, 1));
-  gap: calc(8px * var(--ms, 1));
-  border-radius: calc(12px * var(--ms, 1));
-}
-html[data-mobile="1"] .place-chip img {
-  height: clamp(46px, calc(38px * var(--ms, 1)), 70px);
-  width: clamp(52px, calc(42px * var(--ms, 1)), 76px);
-}
-html[data-mobile="1"] .chip-text b { font-size: clamp(16px, calc(13px * var(--ms, 1)), 23px); }
-html[data-mobile="1"] .chip-text span { font-size: clamp(13px, calc(10.5px * var(--ms, 1)), 19px); }
-html[data-mobile="1"] #chip-cancel {
-  min-height: clamp(48px, calc(44px * var(--ms, 1)), 80px);
-  padding: calc(6px * var(--ms, 1)) calc(14px * var(--ms, 1));
-  font-size: clamp(15px, calc(12px * var(--ms, 1)), 21px);
-  border-radius: calc(9px * var(--ms, 1));
-}
-
-html[data-mobile="1"] .bar-right {
-  gap: calc(6px * var(--ms, 1));
-  align-items: flex-end;
-}
-html[data-mobile="1"] .battle-info {
-  padding: calc(6px * var(--ms, 1)) calc(12px * var(--ms, 1));
-  border-radius: calc(11px * var(--ms, 1));
-}
-html[data-mobile="1"] .battle-info .num { font-size: clamp(26px, calc(22px * var(--ms, 1)), 40px); }
-
-html[data-mobile="1"] .battle-launch-col {
-  width: clamp(224px, calc(184px * var(--ms, 1)), 336px);
-  gap: calc(5px * var(--ms, 1));
-}
-html[data-mobile="1"] .battle-mode-switch {
-  padding: calc(3px * var(--ms, 1));
-  gap: calc(3px * var(--ms, 1));
-  border-radius: calc(11px * var(--ms, 1));
-}
-html[data-mobile="1"] .bms-btn {
-  min-height: clamp(50px, calc(48px * var(--ms, 1)), 88px);
-  padding: calc(5px * var(--ms, 1)) calc(8px * var(--ms, 1));
-  font-size: clamp(14px, calc(11.5px * var(--ms, 1)), 20px);
-  border-radius: calc(8px * var(--ms, 1));
-}
-html[data-mobile="1"] .battle-btn {
-  min-height: clamp(72px, calc(58px * var(--ms, 1)), 106px);
-  padding: calc(7px * var(--ms, 1)) calc(12px * var(--ms, 1));
-  font-size: clamp(20px, calc(17px * var(--ms, 1)), 30px);
-  border-radius: calc(13px * var(--ms, 1));
-}
-html[data-mobile="1"] .battle-btn .wave-sub { font-size: clamp(13px, calc(10px * var(--ms, 1)), 18px); }
-
-html[data-mobile="1"] .pulse-btn,
-html[data-mobile="1"] .skill-btn {
-  width: clamp(90px, calc(66px * var(--ms, 1)), 120px);
-  min-width: clamp(90px, calc(66px * var(--ms, 1)), 120px);
-  height: clamp(82px, calc(60px * var(--ms, 1)), 110px);
-  padding: calc(6px * var(--ms, 1)) calc(5px * var(--ms, 1));
-  gap: calc(2.5px * var(--ms, 1));
-  border-radius: calc(11px * var(--ms, 1));
-}
-html[data-mobile="1"] .pulse-btn .pulse-ring,
-html[data-mobile="1"] .skill-btn .pulse-ring {
-  width: clamp(30px, calc(24px * var(--ms, 1)), 44px);
-  height: clamp(30px, calc(24px * var(--ms, 1)), 44px);
-}
-html[data-mobile="1"] .pulse-btn .pulse-label { font-size: clamp(13.5px, calc(10.5px * var(--ms, 1)), 19px); }
-html[data-mobile="1"] .skill-sub { font-size: clamp(10px, calc(7.5px * var(--ms, 1)), 13.5px); }
-
-html[data-mobile="1"] #pvp-hud {
-  top: calc(66px * var(--ms, 1) + var(--safe-top));
-  padding: calc(5px * var(--ms, 1)) calc(12px * var(--ms, 1));
-  gap: calc(8px * var(--ms, 1));
-  border-radius: calc(12px * var(--ms, 1));
-}
-html[data-mobile="1"] .pvp-hud-lbl { font-size: clamp(12px, calc(9.5px * var(--ms, 1)), 17px); }
-html[data-mobile="1"] .pvp-hud-side b,
-html[data-mobile="1"] #pvp-timer { font-size: clamp(18px, calc(15px * var(--ms, 1)), 27px); }
-html[data-mobile="1"] .pvp-rival-lbl { font-size: clamp(11px, calc(9px * var(--ms, 1)), 16px); }
-html[data-mobile="1"] #pvp-bar {
-  height: auto;
-  bottom: calc(12px + var(--safe-bottom));
-  gap: calc(6px * var(--ms, 1));
-}
-html[data-mobile="1"] .pvp-retreat-btn {
-  height: clamp(82px, calc(60px * var(--ms, 1)), 110px);
-  min-width: clamp(92px, calc(72px * var(--ms, 1)), 132px);
-  font-size: clamp(15px, calc(12px * var(--ms, 1)), 22px);
-  border-radius: calc(11px * var(--ms, 1));
-}
-
-/* Selection Panel (Right) & Advisor Bubble (Clear of Left Dock) */
-html[data-mobile="1"] #panel {
-  top: calc(64px * var(--ms, 1) + var(--safe-top));
-  width: clamp(292px, calc(215px * var(--ms, 1)), 386px);
-  padding: calc(9px * var(--ms, 1)) calc(11px * var(--ms, 1));
-  max-height: calc(var(--lh, 720) * 1px - 220px - var(--safe-top) - var(--safe-bottom));
-  border-radius: calc(12px * var(--ms, 1));
-}
-html[data-mobile="1"] .panel-name { font-size: clamp(17px, calc(13px * var(--ms, 1)), 23px); }
-html[data-mobile="1"] .panel-level { font-size: clamp(12px, calc(9.5px * var(--ms, 1)), 17px); }
-html[data-mobile="1"] .panel-stats { font-size: clamp(13px, calc(10px * var(--ms, 1)), 18px); }
-html[data-mobile="1"] .panel-actions .btn-primary,
-html[data-mobile="1"] .panel-actions .btn-ghost,
-html[data-mobile="1"] .collect-btn {
-  min-height: clamp(48px, calc(45px * var(--ms, 1)), 82px);
-  font-size: clamp(14px, calc(11px * var(--ms, 1)), 19px);
-}
-html[data-mobile="1"] #advisor {
-  left: calc(clamp(276px, calc(212px * var(--ms, 1)), 386px) + 36px + var(--safe-left));
-  top: calc(64px * var(--ms, 1) + var(--safe-top));
-  max-width: min(560px, calc(var(--lw, 1280) * 1px - clamp(276px, calc(212px * var(--ms, 1)), 386px) - 54px - var(--safe-left) - var(--safe-right)));
-}
-html[data-mobile="1"] #advisor.tour-active {
-  top: calc(68px * var(--ms, 1) + var(--safe-top));
-}
-html[data-mobile="1"] .adv-text { font-size: clamp(15px, calc(11.5px * var(--ms, 1)), 21px); }
-html[data-mobile="1"] .adv-skip,
-html[data-mobile="1"] .adv-next {
-  min-height: clamp(44px, calc(42px * var(--ms, 1)), 76px);
-  padding: calc(5px * var(--ms, 1)) calc(12px * var(--ms, 1));
-  font-size: clamp(13px, calc(10px * var(--ms, 1)), 18px);
-}
-
-html[data-mobile="1"] #mode-tag {
-  top: calc(66px * var(--ms, 1) + var(--safe-top));
-  font-size: clamp(13px, calc(10px * var(--ms, 1)), 17px);
-  padding: calc(4px * var(--ms, 1)) calc(12px * var(--ms, 1));
-}
-html[data-mobile="1"] #toast { top: calc(74px * var(--ms, 1) + var(--safe-top)); }
-
-/* Modals & Home Menu Mobile Tap Ergonomics */
-html[data-mobile="1"] .x-btn {
-  min-width: clamp(48px, calc(46px * var(--ms, 1)), 82px);
-  min-height: clamp(48px, calc(46px * var(--ms, 1)), 82px);
-  font-size: clamp(28px, calc(24px * var(--ms, 1)), 42px);
-  display: grid;
-  place-items: center;
-}
-html[data-mobile="1"] .shop-tabs button {
-  min-height: clamp(46px, calc(44px * var(--ms, 1)), 78px);
-  padding: calc(6px * var(--ms, 1)) calc(14px * var(--ms, 1));
-  font-size: clamp(14px, calc(11.5px * var(--ms, 1)), 20px);
-}
-html[data-mobile="1"] .btn-ghost.small,
-html[data-mobile="1"] .small-btn {
-  min-height: clamp(46px, calc(44px * var(--ms, 1)), 78px);
-  padding: calc(6px * var(--ms, 1)) calc(13px * var(--ms, 1));
-}
-html[data-mobile="1"] #menu.home .menu-inner {
-  width: clamp(350px, calc(268px * var(--ms, 1)), 480px);
-  top: clamp(192px, calc(50% - 70px + var(--safe-top) * 0.35), calc(100% - 355px - var(--safe-bottom)));
-  max-height: calc(var(--lh, 720) * 1px - 200px - var(--safe-top) - var(--safe-bottom));
-  overflow-y: auto;
-  margin: 0;
-  padding: calc(11px * var(--ms, 1)) calc(12px * var(--ms, 1)) calc(9px * var(--ms, 1));
-  transform: translateX(-50%);
-}
-html[data-mobile="1"] #menu.home .menu-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(5px * var(--ms, 1));
-}
-html[data-mobile="1"] #menu.home .btn-big {
-  grid-column: 1 / -1;
-  margin-top: 0;
-  min-height: clamp(50px, calc(45px * var(--ms, 1)), 80px);
-  padding: calc(6px * var(--ms, 1)) calc(12px * var(--ms, 1));
-  font-size: clamp(22px, calc(16px * var(--ms, 1)), 28px);
-}
-html[data-mobile="1"] #menu.home .btn-ghost.wide {
-  margin-top: 0;
-  width: 100%;
-  min-height: clamp(46px, calc(41px * var(--ms, 1)), 72px);
-  padding: calc(5px * var(--ms, 1)) calc(8px * var(--ms, 1));
-  font-size: clamp(15px, calc(11px * var(--ms, 1)), 19px);
-}
-html[data-mobile="1"] #menu.home #btn-menu-controls:has(+ #btn-quit.hidden) {
-  grid-column: 1 / -1;
-}
-
-/* Narrow 16:9 phones (e.g. 667x375): .hud-right wraps cleanly beneath .hud-left on top-right; lower #panel & #mode-tag */
-@media (max-width: 740px) {
-  html[data-mobile="1"] #panel {
-    top: calc(120px * var(--ms, 1) + var(--safe-top));
-    max-height: calc(var(--lh, 720) * 1px - 295px - var(--safe-top) - var(--safe-bottom));
-  }
-  html[data-mobile="1"] #mode-tag {
-    display: none;
-  }
-  html[data-mobile="1"] #pvp-hud {
-    top: calc(120px * var(--ms, 1) + var(--safe-top));
-  }
-}
-
-/* ---------- Mobile GPU / WKWebView Memory Relief ---------- */
-html[data-mobile="1"] * {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html[data-mobile="1"] .h-rays,
-html[data-mobile="1"] .f-far,
-html[data-mobile="1"] .f-mid,
-html[data-mobile="1"] .f-near {
-  display: none;
-}
-html[data-mobile="1"] #menu.home h1 {
-  filter: none;
-}
-html[data-mobile="1"] .h-ch {
-  will-change: auto;
-}
-html[data-mobile="1"] .h-ch img,
-html[data-mobile="1"] .home.play .ch-queen img {
-  filter: none;
-  animation: none;
-}
-html[data-mobile="1"] #menu.home .h-bg,
-html[data-mobile="1"] #menu.home .btn-big::after {
-  animation: none;
-}
-html[data-mobile="1"] #menu.home .btn-big::after {
-  display: none;
-}
-html[data-mobile="1"] .home.play .home-title,
-html[data-mobile="1"] #menu.home.play .menu-inner {
-  animation: none;
-  transform: translateX(-50%);
-  filter: none;
-  opacity: 1;
-}
-html[data-mobile="1"] .home.play .home-title {
-  transform: none;
-}
-
-@media (max-aspect-ratio: 1/1) {
-  .creatures-grid, .army-grid, .pvp-rivals-grid { grid-template-columns: 1fr; }
-  .modes-grid, .pvp-res-roster { grid-template-columns: 1fr; }
-}
-
-/* ---------- First Battle Preparation Modal & Tracker ---------- */
+/* ---------- First Battle Preparation Modal & Tracker (Desktop Base Preserved) ---------- */
 .prep-modal {
   width: min(500px, 100%);
   text-align: left;
@@ -2344,65 +1929,865 @@ html[data-mobile="1"] .home.play .home-title {
   animation: glow 1.4s ease-in-out infinite;
 }
 
-/* Mobile Landscape Ergonomics for First Battle Preparation */
-html[data-mobile="1"] .prep-modal {
-  width: min(760px, calc(100% - 24px));
-  padding: calc(13px * var(--ms, 1)) calc(15px * var(--ms, 1)) calc(12px * var(--ms, 1));
+/* ==========================================================================
+   MOBILE & TABLET HUD + MODAL ARCHITECTURE (strictly scoped to data-mobile="1")
+   Desktop remains 100% unchanged above.
+   ========================================================================== */
+html[data-mobile="1"] {
+  --m-pad-x: 10px;
+  --m-pad-y: 8px;
+  --m-hud-h: 58px;
+  --m-hud-top: calc(var(--m-pad-y) + var(--safe-top));
+  --m-below-hud: calc(var(--m-hud-top) + var(--m-hud-h) + 8px);
+  --m-hub-w: 248px;
+  --m-launch-w: 214px;
+  --m-panel-w: 288px;
+  --m-modal-maxw: calc(var(--lw, 1280) * 1px - 22px - var(--safe-left) - var(--safe-right));
+  --m-modal-maxh: calc(var(--lh, 720) * 1px - 20px - var(--safe-top) - var(--safe-bottom));
 }
-html[data-mobile="1"] .prep-head {
-  gap: calc(10px * var(--ms, 1));
-  margin-bottom: calc(8px * var(--ms, 1));
+
+html[data-mobile="1"][data-mob-tier="narrow"] {
+  --m-pad-x: 9px;
+  --m-pad-y: 7px;
+  --m-hud-h: 56px;
+  --m-hub-w: 242px;
+  --m-launch-w: 208px;
+  --m-panel-w: 278px;
 }
-html[data-mobile="1"] .prep-head img {
-  width: clamp(56px, calc(48px * var(--ms, 1)), 84px);
-  height: clamp(56px, calc(48px * var(--ms, 1)), 84px);
+
+html[data-mobile="1"][data-mob-tier="standard"] {
+  --m-pad-x: 12px;
+  --m-pad-y: 8px;
+  --m-hud-h: 58px;
+  --m-hub-w: 252px;
+  --m-launch-w: 218px;
+  --m-panel-w: 292px;
 }
-html[data-mobile="1"] .prep-head-copy h2 {
-  font-size: clamp(22px, calc(19px * var(--ms, 1)), 34px);
+
+html[data-mobile="1"][data-mob-tier="wide"] {
+  --m-pad-x: 14px;
+  --m-pad-y: 9px;
+  --m-hud-h: 58px;
+  --m-hub-w: 256px;
+  --m-launch-w: 222px;
+  --m-panel-w: 296px;
 }
-html[data-mobile="1"] .prep-lede {
-  font-size: clamp(14px, calc(11.5px * var(--ms, 1)), 20px);
-  margin-bottom: calc(9px * var(--ms, 1));
+
+html[data-mobile="1"][data-mob-tier="tablet"] {
+  --m-pad-x: 12px;
+  --m-pad-y: 10px;
+  --m-hud-h: 54px;
+  --m-hub-w: 184px;
+  --m-launch-w: 218px;
+  --m-panel-w: 286px;
 }
-html[data-mobile="1"] .prep-tips {
-  gap: calc(7px * var(--ms, 1));
-  margin-bottom: calc(10px * var(--ms, 1));
+
+/* ---------- Mobile GPU / WKWebView Performance & Safe Interaction ---------- */
+html[data-mobile="1"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
-html[data-mobile="1"] .prep-tip {
-  padding: calc(7px * var(--ms, 1)) calc(9px * var(--ms, 1));
+html[data-mobile="1"] .h-rays,
+html[data-mobile="1"] .f-far,
+html[data-mobile="1"] .f-mid,
+html[data-mobile="1"] .f-near {
+  display: none;
 }
-html[data-mobile="1"] .prep-tip b { font-size: clamp(14px, calc(11px * var(--ms, 1)), 19px); }
-html[data-mobile="1"] .prep-tip span { font-size: clamp(12px, calc(9.5px * var(--ms, 1)), 17px); }
-html[data-mobile="1"] .prep-actions .btn-big {
-  min-height: clamp(56px, calc(54px * var(--ms, 1)), 100px);
-  font-size: clamp(20px, calc(16px * var(--ms, 1)), 28px);
+html[data-mobile="1"] #menu.home h1 {
+  filter: none;
 }
-html[data-mobile="1"] .prep-actions .btn-ghost.wide {
-  min-height: clamp(50px, calc(48px * var(--ms, 1)), 90px);
-  font-size: clamp(15px, calc(12px * var(--ms, 1)), 20px);
+html[data-mobile="1"] .h-ch {
+  will-change: auto;
+}
+html[data-mobile="1"] .h-ch img,
+html[data-mobile="1"] .home.play .ch-queen img {
+  filter: none;
+  animation: none;
+}
+html[data-mobile="1"] #menu.home .h-bg,
+html[data-mobile="1"] #menu.home .btn-big::after {
+  animation: none;
+}
+html[data-mobile="1"] #menu.home .btn-big::after {
+  display: none;
+}
+
+/* ---------- Top HUD: Single Organized Non-Overlapping Row ---------- */
+html[data-mobile="1"] #hud {
+  top: var(--m-hud-top);
+  left: calc(var(--m-pad-x) + var(--safe-left));
+  right: calc(var(--m-pad-x) + var(--safe-right));
+  height: var(--m-hud-h);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 22;
+}
+html[data-mobile="1"] .hud-spacer { display: none; }
+html[data-mobile="1"] .hud-left,
+html[data-mobile="1"] .hud-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+}
+html[data-mobile="1"] .hud-left { flex: 0 1 auto; }
+html[data-mobile="1"] .hud-right { flex: 0 0 auto; margin-left: auto; }
+
+html[data-mobile="1"] .res,
+html[data-mobile="1"] .heart-box,
+html[data-mobile="1"] .wave-box,
+html[data-mobile="1"] .power-box,
+html[data-mobile="1"] .weather-pill {
+  height: var(--m-hud-h);
+  border-radius: 10px;
+}
+html[data-mobile="1"] .coins-box {
+  min-width: 108px;
+  padding: 4px 11px 4px 7px;
+  gap: 6px;
+}
+html[data-mobile="1"] .coins-box .coin-ico {
+  width: 24px;
+  height: 24px;
+  margin-left: 0;
+}
+html[data-mobile="1"] .coins-box .coin-ico::after {
+  width: 7px;
+  height: 10px;
+}
+html[data-mobile="1"] .heart-box {
+  width: 168px;
+  min-width: 152px;
+  flex: 0 1 168px;
+  padding: 5px 10px;
+  gap: 4px;
+}
+html[data-mobile="1"] .heart-bar { height: 8px; }
+html[data-mobile="1"] .wave-box,
+html[data-mobile="1"] .power-box {
+  padding: 4px 10px;
+}
+html[data-mobile="1"] .res-label {
+  font-size: 11px;
+  letter-spacing: .07em;
+  line-height: 1.05;
+}
+html[data-mobile="1"] .coins-box .num,
+html[data-mobile="1"] .wave-box .num,
+html[data-mobile="1"] .power-box .num {
+  font-size: 21px;
+  line-height: 1.08;
+}
+html[data-mobile="1"] .heart-top .num {
+  font-size: 15px;
+  line-height: 1.05;
+}
+html[data-mobile="1"] .weather-pill {
+  padding: 4px 10px 4px 8px;
+  gap: 6px;
+  max-width: 146px;
+}
+html[data-mobile="1"] .weather-ico { font-size: 19px; }
+html[data-mobile="1"] .weather-name { font-size: 14px; line-height: 1.1; }
+
+html[data-mobile="1"] .icon-btn {
+  width: 54px;
+  height: var(--m-hud-h);
+  border-radius: 10px;
+  font-size: 18px;
+  flex: none;
+}
+html[data-mobile="1"] .hud-mini {
+  width: auto;
+  min-width: 60px;
+  height: var(--m-hud-h);
+  padding: 4px 8px;
+  gap: 2px;
+}
+html[data-mobile="1"] .icon-btn svg {
+  width: 21px;
+  height: 21px;
+}
+html[data-mobile="1"] .hud-mini small {
+  font-size: 10.5px;
+  letter-spacing: .03em;
+  line-height: 1;
+}
+html[data-mobile="1"] .daily-btn .dot,
+html[data-mobile="1"] .hud-mini .dot {
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+}
+
+/* ---------- Left-Side Compact Command Menu (Shop + 2x2 Grid on Phone, 1-Col on Tablet) ---------- */
+html[data-mobile="1"] #hub-wrap {
+  top: var(--m-below-hud);
+  left: calc(var(--m-pad-x) + var(--safe-left));
+  right: auto;
+  width: var(--m-hub-w);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: calc(var(--lh, 720) * 1px - var(--m-hud-h) - 104px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  padding: 1px;
+  z-index: 18;
+}
+html[data-mobile="1"] .hub-card[data-hub="shop"] {
+  grid-column: 1 / -1;
+  min-height: 48px;
+  padding: 6px 10px;
+}
+html[data-mobile="1"] .hub-card {
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 7px;
+  gap: 7px;
+  border-radius: 10px;
+}
+html[data-mobile="1"] .hub-card:hover { transform: none; }
+html[data-mobile="1"] .hub-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+html[data-mobile="1"] .hub-ico svg {
+  width: 16px;
+  height: 16px;
+}
+html[data-mobile="1"] .hub-copy b {
+  font-size: 13.5px;
+  line-height: 1.08;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-mobile="1"] .hub-copy small {
+  font-size: 10.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+html[data-mobile="1"] .hub-dot {
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+}
+html[data-mobile="1"][data-mob-tier="tablet"] #hub-wrap {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+html[data-mobile="1"][data-mob-tier="tablet"] .hub-card {
+  min-height: 48px;
+  padding: 6px 9px;
+}
+
+/* ---------- Bottom HUD: Nest Upgrade (Left), Place Chip (Center), Protect/War + Start Battle (Right) ---------- */
+html[data-mobile="1"] #bottombar {
+  left: calc(var(--m-pad-x) + var(--safe-left));
+  right: calc(var(--m-pad-x) + var(--safe-right));
+  bottom: calc(var(--m-pad-y) + var(--safe-bottom));
+  height: auto;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 20;
+}
+html[data-mobile="1"] .nest-btn {
+  min-height: 68px;
+  padding: 5px 13px 5px 8px;
+  gap: 8px;
+  border-radius: 12px;
+}
+html[data-mobile="1"] .nest-btn img {
+  height: 48px;
+  max-width: 64px;
+}
+html[data-mobile="1"] .nest-btn .nb-lvl { font-size: 15.5px; line-height: 1.1; }
+html[data-mobile="1"] .nb-cost { font-size: 14px; line-height: 1.1; }
+html[data-mobile="1"] .nb-cost .coin-ico.sm {
+  width: 16px;
+  height: 16px;
+}
+
+html[data-mobile="1"] .place-chip {
+  height: auto;
+  min-height: 58px;
+  padding: 6px 10px;
+  gap: 8px;
+  border-radius: 12px;
+  max-width: calc(100% - 430px);
+}
+html[data-mobile="1"] .place-chip img {
+  height: 42px;
+  width: 48px;
+}
+html[data-mobile="1"] .chip-text b { font-size: 15px; }
+html[data-mobile="1"] .chip-text span { font-size: 12px; }
+html[data-mobile="1"] #chip-cancel {
+  min-height: 38px;
+  padding: 6px 13px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+
+html[data-mobile="1"] .bar-right {
+  gap: 7px;
+  align-items: flex-end;
+}
+html[data-mobile="1"] .battle-info {
+  height: 76px;
+  padding: 5px 13px;
+  border-radius: 11px;
+}
+html[data-mobile="1"] .battle-info .num { font-size: 25px; line-height: 1.05; }
+
+html[data-mobile="1"] .battle-launch-col {
+  width: var(--m-launch-w);
+  gap: 5px;
+}
+html[data-mobile="1"] .battle-mode-switch {
+  padding: 3px;
+  gap: 3px;
+  border-radius: 10px;
+}
+html[data-mobile="1"] .bms-btn {
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+html[data-mobile="1"] .battle-btn {
+  min-height: 58px;
+  padding: 6px 10px;
+  font-size: 20px;
+  border-radius: 12px;
+}
+html[data-mobile="1"] .battle-btn .wave-sub { font-size: 12px; }
+
+html[data-mobile="1"] .pulse-btn,
+html[data-mobile="1"] .skill-btn {
+  width: 82px;
+  min-width: 82px;
+  height: 76px;
+  padding: 6px 5px;
+  gap: 2px;
+  border-radius: 11px;
+}
+html[data-mobile="1"] .pulse-btn .pulse-ring,
+html[data-mobile="1"] .skill-btn .pulse-ring {
+  width: 28px;
+  height: 28px;
+  -webkit-mask: radial-gradient(circle, transparent 8px, #000 9px);
+          mask: radial-gradient(circle, transparent 8px, #000 9px);
+}
+html[data-mobile="1"] .pulse-btn .pulse-label { font-size: 13px; }
+html[data-mobile="1"] .skill-sub { font-size: 9.5px; }
+
+/* ---------- Live PvP HUD & Action Bar ---------- */
+html[data-mobile="1"] #pvp-hud {
+  top: var(--m-below-hud);
+  padding: 5px 12px;
+  gap: 8px;
+  border-radius: 12px;
+  max-width: calc(var(--lw, 1280) * 1px - 24px - var(--safe-left) - var(--safe-right));
+}
+html[data-mobile="1"] .pvp-hud-lbl { font-size: 11.5px; }
+html[data-mobile="1"] .pvp-hud-side b,
+html[data-mobile="1"] #pvp-timer { font-size: 18px; }
+html[data-mobile="1"] .pvp-rival-lbl { font-size: 10.5px; }
+html[data-mobile="1"] #pvp-bar {
+  height: auto;
+  right: calc(var(--m-pad-x) + var(--safe-right));
+  bottom: calc(var(--m-pad-y) + var(--safe-bottom));
+  gap: 7px;
+}
+html[data-mobile="1"] .pvp-retreat-btn {
+  height: 76px;
+  min-width: 90px;
+  padding: 0 14px;
+  font-size: 14.5px;
+  border-radius: 11px;
+}
+
+/* ---------- Contextual Overlays: Mode Tag, Prep Bar, Selection Panel, Advisor, Toast ---------- */
+html[data-mobile="1"] #mode-tag {
+  top: var(--m-below-hud);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12.5px;
+  padding: 4px 13px;
+  max-width: calc(var(--lw, 1280) * 1px - var(--m-hub-w) - var(--m-panel-w) - 48px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html[data-mobile="1"] #prep-bar {
-  left: calc(clamp(276px, calc(212px * var(--ms, 1)), 386px) + 32px + var(--safe-left));
+  left: 50%;
   right: auto;
-  transform: none;
-  top: calc(64px * var(--ms, 1) + var(--safe-top));
-  max-width: calc(var(--lw, 1280) * 1px - clamp(276px, calc(212px * var(--ms, 1)), 386px) - 46px - var(--safe-left) - var(--safe-right));
-  flex-wrap: wrap;
-  gap: calc(5px * var(--ms, 1));
-  padding: calc(4px * var(--ms, 1)) calc(8px * var(--ms, 1));
-  border-radius: calc(14px * var(--ms, 1));
+  top: var(--m-below-hud);
+  transform: translateX(-50%);
+  max-width: calc(var(--lw, 1280) * 1px - var(--m-hub-w) - 44px - var(--safe-left) - var(--safe-right));
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 4px 10px 4px 12px;
+  border-radius: 999px;
 }
-html[data-mobile="1"] .prep-bar-title {
-  font-size: clamp(11px, calc(9.5px * var(--ms, 1)), 16px);
-}
+html[data-mobile="1"] .prep-bar-title { font-size: 12px; }
 html[data-mobile="1"] .prep-chip,
 html[data-mobile="1"] .prep-go-btn {
-  min-height: clamp(50px, calc(50px * var(--ms, 1)), 92px);
-  padding: calc(4px * var(--ms, 1)) calc(10px * var(--ms, 1));
-  font-size: clamp(13px, calc(10.5px * var(--ms, 1)), 18px);
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 12.5px;
 }
-@media (max-width: 740px) {
-  html[data-mobile="1"] #prep-bar {
-    top: calc(114px * var(--ms, 1) + var(--safe-top));
-  }
+
+html[data-mobile="1"] #panel {
+  top: var(--m-below-hud);
+  right: calc(var(--m-pad-x) + var(--safe-right));
+  width: var(--m-panel-w);
+  padding: 9px 11px;
+  max-height: calc(var(--lh, 720) * 1px - var(--m-hud-h) - 132px - var(--safe-top) - var(--safe-bottom));
+  border-radius: 12px;
+  z-index: 21;
 }
+html[data-mobile="1"] .panel-head img { width: 38px; height: 38px; }
+html[data-mobile="1"] .panel-name { font-size: 16px; }
+html[data-mobile="1"] .panel-level { font-size: 12px; }
+html[data-mobile="1"] .panel-desc { font-size: 12px; margin: 3px 0 5px; line-height: 1.25; }
+html[data-mobile="1"] .panel-stats { font-size: 12.5px; margin-bottom: 6px; }
+html[data-mobile="1"] .panel-actions .btn-primary,
+html[data-mobile="1"] .panel-actions .btn-ghost,
+html[data-mobile="1"] .collect-btn {
+  min-height: 40px;
+  padding: 7px 10px;
+  font-size: 13.5px;
+}
+
+html[data-mobile="1"] #advisor {
+  left: calc(var(--m-pad-x) + var(--safe-left));
+  top: var(--m-below-hud);
+  max-width: min(420px, calc(var(--lw, 1280) * 1px - 24px - var(--safe-left) - var(--safe-right)));
+  gap: 9px;
+}
+html[data-mobile="1"] body.hub-visible #advisor {
+  left: calc(var(--m-pad-x) + var(--m-hub-w) + 18px + var(--safe-left));
+  max-width: min(430px, calc(var(--lw, 1280) * 1px - var(--m-hub-w) - 46px - var(--safe-left) - var(--safe-right)));
+}
+html[data-mobile="1"] #advisor.tour-active {
+  top: var(--m-below-hud);
+}
+html[data-mobile="1"] .adv-portrait {
+  flex: 0 0 76px;
+  height: 94px;
+  border-radius: 12px;
+}
+html[data-mobile="1"] .adv-bubble {
+  margin-top: 4px;
+  padding: 8px 12px 7px;
+}
+html[data-mobile="1"] .adv-name { font-size: 14px; }
+html[data-mobile="1"] .adv-text { font-size: 14.5px; line-height: 1.3; }
+html[data-mobile="1"] .adv-foot { margin-top: 6px; }
+html[data-mobile="1"] .adv-skip,
+html[data-mobile="1"] .adv-next {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+html[data-mobile="1"] #toast {
+  top: calc(var(--m-below-hud) + 38px);
+  font-size: 14.5px;
+  padding: 6px 14px;
+}
+html[data-mobile="1"] #combo {
+  top: calc(var(--m-below-hud) + 46px);
+}
+html[data-mobile="1"] #banner {
+  top: calc(var(--m-below-hud) + 110px);
+  font-size: 46px;
+}
+
+/* ---------- Home / Main Menu (Centered, Unclipped, Preserving Artwork) ---------- */
+html[data-mobile="1"] #menu.home .home-title {
+  top: calc(12px + var(--safe-top));
+}
+html[data-mobile="1"] #menu.home h1 {
+  font-size: 68px;
+  margin-top: 0;
+}
+html[data-mobile="1"] #menu.home .subtitle {
+  font-size: 20px;
+}
+html[data-mobile="1"] #menu.home .menu-inner {
+  width: min(380px, calc(100% - 28px));
+  top: calc(138px + var(--safe-top));
+  bottom: auto;
+  max-height: calc(var(--lh, 720) * 1px - 150px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0;
+  padding: 12px 14px 10px;
+  transform: translateX(-50%);
+}
+html[data-mobile="1"][data-mob-tier="tablet"] #menu.home h1 {
+  font-size: 84px;
+}
+html[data-mobile="1"][data-mob-tier="tablet"] #menu.home .menu-inner {
+  top: calc(200px + var(--safe-top));
+  max-height: calc(var(--lh, 960) * 1px - 220px - var(--safe-top) - var(--safe-bottom));
+}
+html[data-mobile="1"] .home.play .home-title,
+html[data-mobile="1"] #menu.home.play .menu-inner {
+  animation: none;
+  filter: none;
+  opacity: 1;
+}
+html[data-mobile="1"] .home.play .home-title { transform: none; }
+html[data-mobile="1"] #menu.home.play .menu-inner { transform: translateX(-50%); }
+
+html[data-mobile="1"] #menu.home .menu-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+html[data-mobile="1"] #menu.home .btn-big {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  min-height: 46px;
+  padding: 8px 14px;
+  font-size: 20px;
+}
+html[data-mobile="1"] #menu.home .btn-ghost.wide {
+  margin-top: 0;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 14.5px;
+}
+html[data-mobile="1"] #menu.home #btn-menu-controls:has(+ #btn-quit.hidden) {
+  grid-column: 1 / -1;
+}
+html[data-mobile="1"] #menu.home .menu-save {
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+html[data-mobile="1"] #menu.home .menu-power {
+  margin-top: 4px;
+  font-size: 13.5px;
+}
+
+/* ---------- ALL Game Modals & Screens: Strict Viewport Fit & Internal Scrolling ---------- */
+html[data-mobile="1"] .screen {
+  padding: calc(10px + var(--safe-top)) calc(11px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(11px + var(--safe-left));
+}
+
+html[data-mobile="1"] .modal {
+  max-width: var(--m-modal-maxw);
+  max-height: var(--m-modal-maxh);
+  padding: 16px 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 15px;
+}
+html[data-mobile="1"] .modal h2 {
+  font-size: 30px;
+  margin: 2px 0 4px;
+}
+html[data-mobile="1"] .modal .lede {
+  font-size: 15px;
+  margin: 6px 0 12px;
+}
+html[data-mobile="1"] .modal .btn-big {
+  min-height: 46px;
+  padding: 10px 16px;
+  font-size: 20px;
+}
+html[data-mobile="1"] .modal .btn-ghost.wide {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 15px;
+  margin-top: 8px;
+}
+
+html[data-mobile="1"] #settings .modal { width: min(460px, 100%); }
+html[data-mobile="1"] .set-row { padding: 7px 2px; font-size: 15px; }
+html[data-mobile="1"] .set-row input[type=range] { width: 170px; }
+html[data-mobile="1"] #settings .btn-big { margin-top: 12px; }
+html[data-mobile="1"] #pause .modal { width: min(390px, 100%); display: grid; gap: 8px; }
+html[data-mobile="1"] #pause .modal h2 { margin-bottom: 2px; }
+html[data-mobile="1"] #pause .btn-ghost.wide { margin-top: 0; }
+html[data-mobile="1"] .keys { font-size: 13.5px; gap: 5px; margin: 10px 0 14px; }
+html[data-mobile="1"] .end-stats { margin-bottom: 12px; gap: 7px; }
+html[data-mobile="1"] .end-stats b { font-size: 22px; }
+html[data-mobile="1"] .pvp-res-roster { max-height: 140px; margin-bottom: 12px; }
+html[data-mobile="1"] .pvp-res-actions { gap: 8px; }
+html[data-mobile="1"] .pvp-res-actions .btn-primary { min-height: 46px; padding: 9px 14px; font-size: 15px; }
+
+/* Daily Royal Gifts */
+html[data-mobile="1"] .daily-modal { width: min(780px, 100%); padding: 14px 18px; }
+html[data-mobile="1"] .daily-head { gap: 12px; margin-bottom: 10px; }
+html[data-mobile="1"] .daily-head img { width: 62px; height: 68px; }
+html[data-mobile="1"] .daily-head h2 { font-size: 28px; }
+html[data-mobile="1"] .daily-grid { gap: 6px; }
+html[data-mobile="1"] .day { padding: 6px 4px; }
+html[data-mobile="1"] .day-ico { height: 36px; width: 36px; margin: 3px auto; }
+html[data-mobile="1"] .day-ico.chest { width: 56px; height: 42px; background-size: 10px 12px, 52px 32px; }
+html[data-mobile="1"] .day-amt { font-size: 15px; }
+html[data-mobile="1"] .daily-actions { margin-top: 12px; gap: 8px; }
+html[data-mobile="1"] .daily-actions .btn-big,
+html[data-mobile="1"] .daily-actions .btn-ad,
+html[data-mobile="1"] .daily-actions .btn-ghost.wide { min-height: 44px; font-size: 17px; }
+
+/* First Battle Preparation Modal */
+html[data-mobile="1"] .prep-modal {
+  width: min(620px, 100%);
+  padding: 15px 18px;
+}
+html[data-mobile="1"] .prep-head {
+  gap: 11px;
+  margin-bottom: 8px;
+}
+html[data-mobile="1"] .prep-head img {
+  width: 56px;
+  height: 56px;
+}
+html[data-mobile="1"] .prep-head-copy h2 { font-size: 25px; }
+html[data-mobile="1"] .prep-lede { font-size: 14.5px; margin-bottom: 10px; line-height: 1.38; }
+html[data-mobile="1"] .prep-tips { gap: 8px; margin-bottom: 12px; }
+html[data-mobile="1"] .prep-tip { padding: 8px 10px; }
+html[data-mobile="1"] .prep-tip b { font-size: 14px; }
+html[data-mobile="1"] .prep-tip span { font-size: 12.5px; }
+html[data-mobile="1"] .prep-actions .btn-big { min-height: 46px; font-size: 19px; padding: 9px 14px; }
+html[data-mobile="1"] .prep-actions .btn-ghost.wide { min-height: 40px; font-size: 14.5px; margin-top: 4px; }
+
+/* Shared Hub Modals (Shop, Colony, War Army, Skins, Story, Quests, Alerts, Raid Log, Modes, Creatures) */
+html[data-mobile="1"] .shop-modal {
+  width: min(980px, 100%);
+  max-width: var(--m-modal-maxw);
+  max-height: var(--m-modal-maxh);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+}
+html[data-mobile="1"] .shop-head {
+  flex: none;
+  gap: 10px;
+}
+html[data-mobile="1"] .shop-head h2 {
+  font-size: 26px;
+  line-height: 1.1;
+}
+html[data-mobile="1"] .shop-coins {
+  padding: 3px 11px 3px 5px;
+  font-size: 15.5px;
+}
+html[data-mobile="1"] .x-btn {
+  min-width: 42px;
+  min-height: 42px;
+  font-size: 28px;
+  display: grid;
+  place-items: center;
+}
+html[data-mobile="1"] .shop-tabs {
+  flex: none;
+  margin: 8px 0;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+html[data-mobile="1"] .shop-tabs::-webkit-scrollbar { display: none; }
+html[data-mobile="1"] .shop-tabs button {
+  min-height: 38px;
+  padding: 6px 14px;
+  font-size: 13.5px;
+  white-space: nowrap;
+  flex: none;
+}
+html[data-mobile="1"] .shop-foot {
+  flex: none;
+  margin-top: 7px;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+html[data-mobile="1"] .btn-ghost.small,
+html[data-mobile="1"] .small-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* Shop Grid */
+html[data-mobile="1"] .shop-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+html[data-mobile="1"] .item { padding: 8px 7px; }
+html[data-mobile="1"] .item img { height: 68px; width: 84px; }
+html[data-mobile="1"] .item-name { font-size: 14.5px; }
+html[data-mobile="1"] .item-desc { font-size: 11.5px; min-height: 34px; margin: 3px 0 6px; }
+html[data-mobile="1"] .item-cost { font-size: 14.5px; }
+
+/* Colony Ants Modal */
+html[data-mobile="1"] .colony-modal { width: min(980px, 100%); }
+html[data-mobile="1"] .colony-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 8px;
+  gap: 9px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+html[data-mobile="1"] .ant-card { padding: 9px 10px; gap: 10px; }
+html[data-mobile="1"] .ant-portrait { flex: 0 0 96px; height: 116px; }
+html[data-mobile="1"] .ant-name { font-size: 18px; }
+html[data-mobile="1"] .ant-desc { font-size: 12px; margin: 2px 0 6px; }
+html[data-mobile="1"] .ant-stats { font-size: 12.5px; margin-bottom: 6px; }
+html[data-mobile="1"] .ant-body .btn-primary { flex: 0 0 auto; min-height: 38px; padding: 7px 10px; font-size: 13.5px; }
+
+/* War Army Modal */
+html[data-mobile="1"] .army-modal { width: min(960px, 100%); }
+html[data-mobile="1"] .army-strip {
+  flex: none;
+  margin: 7px 0;
+  padding: 6px 10px;
+  gap: 6px 10px;
+  font-size: 12.5px;
+}
+html[data-mobile="1"] .army-unit-card { padding: 9px 10px; gap: 6px; }
+html[data-mobile="1"] .army-unit-btns .btn-primary,
+html[data-mobile="1"] .army-unit-btns .btn-ghost { min-height: 36px; font-size: 12.5px; padding: 6px 10px; }
+
+/* Skins Armory Modal */
+html[data-mobile="1"] .skins-modal { width: min(980px, 100%); }
+html[data-mobile="1"] .skins-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  grid-template-columns: 1.04fr 1fr;
+  gap: 12px;
+  margin-top: 2px;
+}
+html[data-mobile="1"] .skins-grid { gap: 8px; }
+html[data-mobile="1"] .skin-card { padding: 8px; gap: 4px; }
+html[data-mobile="1"] .skin-thumb-wrap { height: 84px; }
+html[data-mobile="1"] .skin-name { font-size: 14.5px; }
+html[data-mobile="1"] .skin-preview-box { padding: 9px 10px; gap: 7px; }
+html[data-mobile="1"] .skin-stage { height: 196px; flex: none; }
+html[data-mobile="1"] .skin-view-toggle button { min-height: 30px; padding: 4px 10px; font-size: 11px; }
+html[data-mobile="1"] .skin-preview-info h3 { font-size: 20px; }
+html[data-mobile="1"] .skin-preview-features { font-size: 12px; margin: 2px 0 4px; }
+html[data-mobile="1"] .skin-preview-desc { font-size: 12.5px; line-height: 1.32; margin: 0 0 6px; }
+html[data-mobile="1"] #skin-preview-action { min-height: 40px; min-width: 148px; padding: 7px 14px; font-size: 14.5px; }
+
+/* Story Chronicle Modal */
+html[data-mobile="1"] .story-modal {
+  width: min(980px, 100%);
+  overflow: hidden;
+}
+html[data-mobile="1"] .story-tabs {
+  flex: none;
+  margin: 7px 0 8px;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+html[data-mobile="1"] .story-chapter-btn {
+  min-width: 132px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+html[data-mobile="1"] .story-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 12px;
+  touch-action: pan-y;
+}
+html[data-mobile="1"] .story-art-wrap { min-height: 220px; max-height: 340px; }
+html[data-mobile="1"] .story-copy h3 { font-size: 23px; margin: 2px 0 6px; }
+html[data-mobile="1"] .story-text { font-size: 14px; line-height: 1.4; margin-bottom: 8px; }
+html[data-mobile="1"] .story-meta { padding: 7px 10px; font-size: 12.5px; margin-bottom: 8px; }
+html[data-mobile="1"] .story-actions .btn-ghost,
+html[data-mobile="1"] .story-actions .btn-primary,
+html[data-mobile="1"] .story-actions .small-cta {
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 13.5px;
+}
+
+/* Quests & Alerts Modals */
+html[data-mobile="1"] .quests-modal { width: min(860px, 100%); }
+html[data-mobile="1"] .quest-row { padding: 9px 12px; gap: 10px; }
+html[data-mobile="1"] .quest-title { font-size: 16px; }
+html[data-mobile="1"] .quest-desc { font-size: 12.5px; margin: 2px 0 6px; }
+html[data-mobile="1"] .quest-side { min-width: 128px; gap: 4px; }
+html[data-mobile="1"] .notif-modal { width: min(700px, 100%); }
+html[data-mobile="1"] .notif-row { padding: 9px 12px; gap: 10px; }
+
+/* War Arena & Raid Log + Modes + Creatures */
+html[data-mobile="1"] .pvp-modal { width: min(1000px, 100%); }
+html[data-mobile="1"] .pvp-cloud-bar {
+  flex: none;
+  padding: 5px 10px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+html[data-mobile="1"] .pvp-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  gap: 6px;
+}
+html[data-mobile="1"] .pvp-rivals-grid { gap: 9px; }
+html[data-mobile="1"] .pvp-rival-card { padding: 10px; gap: 7px; }
+html[data-mobile="1"] .pvp-rival-top h3 { font-size: 16px; }
+html[data-mobile="1"] .modes-modal { width: min(840px, 100%); }
+html[data-mobile="1"] .modes-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; gap: 10px; margin-top: 8px; }
+html[data-mobile="1"] .creatures-modal { width: min(960px, 100%); }
+
+/* ---------- Mobile Portrait Support (when viewport is taller than wide) ---------- */
+html[data-mobile="1"][data-mob-tier="portrait"] #hud {
+  height: auto;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html[data-mobile="1"][data-mob-tier="portrait"] .hud-left,
+html[data-mobile="1"][data-mob-tier="portrait"] .hud-right {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+html[data-mobile="1"][data-mob-tier="portrait"] #hub-wrap {
+  top: calc(134px + var(--safe-top));
+  width: min(360px, calc(100% - 20px));
+}
+html[data-mobile="1"][data-mob-tier="portrait"] .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-mobile="1"][data-mob-tier="portrait"] .colony-grid,
+html[data-mobile="1"][data-mob-tier="portrait"] .army-grid,
+html[data-mobile="1"][data-mob-tier="portrait"] .pvp-rivals-grid,
+html[data-mobile="1"][data-mob-tier="portrait"] .creatures-grid,
+html[data-mobile="1"][data-mob-tier="portrait"] .modes-grid,
+html[data-mobile="1"][data-mob-tier="portrait"] .skins-layout,
+html[data-mobile="1"][data-mob-tier="portrait"] .story-stage,
+html[data-mobile="1"][data-mob-tier="portrait"] .prep-tips {
+  grid-template-columns: 1fr;
+}
+html[data-mobile="1"][data-mob-tier="portrait"] .daily-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html[data-mobile="1"][data-mob-tier="portrait"] #menu.home .menu-inner {
+  width: min(460px, calc(100% - 32px));
+  top: calc(220px + var(--safe-top));
+}
+

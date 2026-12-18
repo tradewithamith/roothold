@@ -36,9 +36,21 @@
     var vw=(vp&&vp.clientWidth)||window.innerWidth||1280;
     var vh=(vp&&vp.clientHeight)||window.innerHeight||720;
     var s=Math.min(vw/1280,vh/720)||1;
-    var isMob=document.documentElement.getAttribute('data-mobile')==='1';
-    var ms=isMob?Math.min(1.82,Math.max(1.08,0.94/s)):1;
-    var d=document.documentElement.style;
+    var root=document.documentElement;
+    var isMob=root.getAttribute('data-mobile')==='1';
+    var tier='';
+    var ms=1;
+    if(isMob){
+      if(vh>vw*1.02){tier='portrait';ms=Math.min(1.32,Math.max(1.08,0.48/s));}
+      else if(vw>=900&&vh>=520){tier='tablet';ms=Math.min(1.14,Math.max(1.0,0.88/s));}
+      else if(vw<=720){tier='narrow';ms=Math.min(1.22,Math.max(1.06,0.58/s));}
+      else if(vw<=860){tier='standard';ms=Math.min(1.18,Math.max(1.04,0.60/s));}
+      else{tier='wide';ms=Math.min(1.14,Math.max(1.0,0.62/s));}
+      root.setAttribute('data-mob-tier',tier);
+    }else{
+      root.removeAttribute('data-mob-tier');
+    }
+    var d=root.style;
     d.setProperty('--s',s);d.setProperty('--lw',vw/s);d.setProperty('--lh',vh/s);d.setProperty('--ms',ms);
   }
   f();addEventListener('resize',f);addEventListener('orientationchange',function(){f();setTimeout(f,150);});

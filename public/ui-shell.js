@@ -168,6 +168,9 @@ window.UIShell = (() => {
     if (hubWrap && typeof Game !== 'undefined') {
       const showHub = Game.mode === 'build' && !Game.placing && !hasBlockingOverlay();
       hubWrap.classList.toggle('hidden', !showHub);
+      document.body.classList.toggle('hub-visible', !!showHub);
+    } else {
+      document.body.classList.remove('hub-visible');
     }
   }
 
