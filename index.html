@@ -223,6 +223,12 @@
       </div>
     </div>
     <div id="mode-tag" class="ui hidden">Build Mode · plan your base, then start the battle</div>
+    <div id="prep-bar" class="ui hidden" aria-live="polite">
+      <span class="prep-bar-title">First Battle Prep</span>
+      <button id="prep-chip-def" type="button" class="prep-chip" title="Open Defenses in Shop"><span class="prep-check">○</span><span>Defenses</span></button>
+      <button id="prep-chip-wall" type="button" class="prep-chip" title="Open Walls in Shop"><span class="prep-check">○</span><span>Walls</span></button>
+      <button id="prep-go-battle" type="button" class="prep-go-btn hidden" title="Start First Battle">Start Battle →</button>
+    </div>
 
     <!-- selection panel -->
     <div id="panel" class="ui hidden">
@@ -533,6 +539,34 @@
         <p id="confirm-text" class="lede"></p>
         <button id="confirm-yes" class="btn-big">Yes</button>
         <button id="confirm-no" class="btn-ghost wide">Cancel</button>
+      </div>
+    </div>
+
+    <!-- First Battle Preparation Phase Prompt -->
+    <div id="prep-modal" class="screen hidden dim" role="dialog" aria-modal="true" aria-labelledby="prep-title">
+      <div class="modal prep-modal">
+        <div class="prep-head">
+          <img src="assets/queen.webp" alt="Queen Myrra">
+          <div class="prep-head-copy">
+            <div class="kicker">First Battle Preparation</div>
+            <h2 id="prep-title">Prepare Your Kingdom</h2>
+          </div>
+        </div>
+        <p class="lede prep-lede">Raiders are gathering at the forest edge! Before your first battle begins, visit the <b>Shop</b> to build <b>Defenses</b> and place <b>Walls</b> around the Queen's Nest.</p>
+        <div class="prep-tips">
+          <div class="prep-tip">
+            <b>Defenses</b>
+            <span>Place towers like Acid Spitters to shoot down incoming raiders.</span>
+          </div>
+          <div class="prep-tip">
+            <b>Walls</b>
+            <span>Protect the Nest with Twig Fences—drag across the ground to build lines fast.</span>
+          </div>
+        </div>
+        <div class="prep-actions">
+          <button id="prep-open-shop" type="button" class="btn-big">OPEN SHOP</button>
+          <button id="prep-dismiss" type="button" class="btn-ghost wide">Continue to Base</button>
+        </div>
       </div>
     </div>
 

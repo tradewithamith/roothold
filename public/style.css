@@ -1205,6 +1205,7 @@ body.grabbing, body.grabbing #game3d {
   #advisor { top: calc(134px + var(--safe-top)); }
   #panel { top: calc(134px + var(--safe-top)); width: 256px; }
   #mode-tag { top: calc(122px + var(--safe-top)); }
+  #prep-bar { top: calc(122px + var(--safe-top)); }
 }
 @media (max-height: 600px) and (orientation: landscape) {
   .adv-portrait { flex: 0 0 84px; height: 104px; }
@@ -2204,4 +2205,204 @@ html[data-mobile="1"] .home.play .home-title {
 @media (max-aspect-ratio: 1/1) {
   .creatures-grid, .army-grid, .pvp-rivals-grid { grid-template-columns: 1fr; }
   .modes-grid, .pvp-res-roster { grid-template-columns: 1fr; }
+}
+
+/* ---------- First Battle Preparation Modal & Tracker ---------- */
+.prep-modal {
+  width: min(500px, 100%);
+  text-align: left;
+  padding: 22px 24px 20px;
+}
+.prep-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.prep-head img {
+  width: 66px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 2px solid var(--amber);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+  background: #140d07;
+  flex: none;
+}
+.prep-head-copy h2 {
+  font-size: 30px;
+  margin: 2px 0 0;
+  line-height: 1.08;
+}
+.prep-lede {
+  margin: 0 0 14px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: #efe2c4;
+}
+.prep-lede b { color: #ffe39a; }
+.prep-tips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.prep-tip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(64, 44, 20, .5), rgba(24, 16, 8, .85));
+  border: 1px solid rgba(255, 214, 140, .26);
+  display: grid;
+  gap: 3px;
+}
+.prep-tip b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: #ffd978;
+  letter-spacing: .03em;
+}
+.prep-tip span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #d8c9aa;
+}
+.prep-actions {
+  display: grid;
+  gap: 6px;
+}
+.prep-actions .btn-big {
+  letter-spacing: .08em;
+}
+
+#prep-bar {
+  left: 50%;
+  top: calc(74px + var(--safe-top));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 13px;
+  border-radius: 999px;
+  background: rgba(14, 10, 6, .88);
+  border: 1px solid rgba(244, 180, 62, .46);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .48);
+  white-space: nowrap;
+  max-width: calc(100% - 28px - var(--safe-left) - var(--safe-right));
+}
+.prep-bar-title {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #ffe39a;
+}
+.prep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 214, 140, .28);
+  color: #efe2c4;
+  font-size: 12.5px;
+  font-weight: 800;
+  transition: border-color .16s, background .16s, color .16s;
+}
+.prep-chip:hover {
+  border-color: var(--amber);
+  background: rgba(244, 180, 62, .16);
+}
+.prep-chip.done {
+  border-color: rgba(156, 204, 85, .65);
+  background: rgba(62, 98, 28, .48);
+  color: #e4f8b4;
+}
+.prep-check {
+  font-size: 12px;
+  color: var(--amber);
+}
+.prep-chip.done .prep-check {
+  color: #9ccc55;
+}
+.prep-go-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f6c35a, #c9821c);
+  border: 1px solid #ffd98a;
+  color: #241304;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  box-shadow: 0 4px 14px rgba(244, 180, 62, .35);
+}
+.prep-go-btn:hover { filter: brightness(1.08); }
+.battle-btn.prep-ready {
+  border-color: #ffe39a;
+  box-shadow: 0 0 0 2px rgba(244, 180, 62, .45), 0 12px 32px rgba(244, 180, 62, .48), inset 0 1px 0 rgba(255, 255, 255, .6);
+  animation: glow 1.4s ease-in-out infinite;
+}
+
+/* Mobile Landscape Ergonomics for First Battle Preparation */
+html[data-mobile="1"] .prep-modal {
+  width: min(760px, calc(100% - 24px));
+  padding: calc(13px * var(--ms, 1)) calc(15px * var(--ms, 1)) calc(12px * var(--ms, 1));
+}
+html[data-mobile="1"] .prep-head {
+  gap: calc(10px * var(--ms, 1));
+  margin-bottom: calc(8px * var(--ms, 1));
+}
+html[data-mobile="1"] .prep-head img {
+  width: clamp(56px, calc(48px * var(--ms, 1)), 84px);
+  height: clamp(56px, calc(48px * var(--ms, 1)), 84px);
+}
+html[data-mobile="1"] .prep-head-copy h2 {
+  font-size: clamp(22px, calc(19px * var(--ms, 1)), 34px);
+}
+html[data-mobile="1"] .prep-lede {
+  font-size: clamp(14px, calc(11.5px * var(--ms, 1)), 20px);
+  margin-bottom: calc(9px * var(--ms, 1));
+}
+html[data-mobile="1"] .prep-tips {
+  gap: calc(7px * var(--ms, 1));
+  margin-bottom: calc(10px * var(--ms, 1));
+}
+html[data-mobile="1"] .prep-tip {
+  padding: calc(7px * var(--ms, 1)) calc(9px * var(--ms, 1));
+}
+html[data-mobile="1"] .prep-tip b { font-size: clamp(14px, calc(11px * var(--ms, 1)), 19px); }
+html[data-mobile="1"] .prep-tip span { font-size: clamp(12px, calc(9.5px * var(--ms, 1)), 17px); }
+html[data-mobile="1"] .prep-actions .btn-big {
+  min-height: clamp(56px, calc(54px * var(--ms, 1)), 100px);
+  font-size: clamp(20px, calc(16px * var(--ms, 1)), 28px);
+}
+html[data-mobile="1"] .prep-actions .btn-ghost.wide {
+  min-height: clamp(50px, calc(48px * var(--ms, 1)), 90px);
+  font-size: clamp(15px, calc(12px * var(--ms, 1)), 20px);
+}
+html[data-mobile="1"] #prep-bar {
+  left: calc(clamp(276px, calc(212px * var(--ms, 1)), 386px) + 32px + var(--safe-left));
+  right: auto;
+  transform: none;
+  top: calc(64px * var(--ms, 1) + var(--safe-top));
+  max-width: calc(var(--lw, 1280) * 1px - clamp(276px, calc(212px * var(--ms, 1)), 386px) - 46px - var(--safe-left) - var(--safe-right));
+  flex-wrap: wrap;
+  gap: calc(5px * var(--ms, 1));
+  padding: calc(4px * var(--ms, 1)) calc(8px * var(--ms, 1));
+  border-radius: calc(14px * var(--ms, 1));
+}
+html[data-mobile="1"] .prep-bar-title {
+  font-size: clamp(11px, calc(9.5px * var(--ms, 1)), 16px);
+}
+html[data-mobile="1"] .prep-chip,
+html[data-mobile="1"] .prep-go-btn {
+  min-height: clamp(50px, calc(50px * var(--ms, 1)), 92px);
+  padding: calc(4px * var(--ms, 1)) calc(10px * var(--ms, 1));
+  font-size: clamp(13px, calc(10.5px * var(--ms, 1)), 18px);
+}
+@media (max-width: 740px) {
+  html[data-mobile="1"] #prep-bar {
+    top: calc(114px * var(--ms, 1) + var(--safe-top));
+  }
 }

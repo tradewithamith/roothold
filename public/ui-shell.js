@@ -3,7 +3,7 @@
 
 window.UIShell = (() => {
   const byId = (id) => document.getElementById(id);
-  const MODAL_IDS = ['notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result'];
+  const MODAL_IDS = ['notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result', 'prep-modal'];
 
   const state = {
     creatureTab: 'all',

@@ -2341,6 +2341,7 @@ footMesh.visible = false; scene.add(footMesh);
 const Game = {
   mode: 'menu', paused: false, speed: 1,
   coins: START_COINS, battle: 1,
+  firstPrep: 'pending', _prepReadyHinted: false,
   nest: null,
   buildings: [], enemies: [], shots: [], floaters: [], workers: [], jobs: [], corpses: [], destroying: [],
   spawnQueue: [], battleTime: 0, battleStats: null,
@@ -3146,6 +3147,7 @@ function saveGame() {
   if ((Game.mode === 'menu' && !Game.buildings.length) || Game.mode === 'pvp') return;
   const data = { v: 5, coins: Math.floor(Game.coins), nest: Game.nest.level, royal: Game.royal, battle: Game.battle, retry: Game.retry || 0, stats: Game.stats,
     ants: Game.ants, tips: Advisor.seen, tut: Advisor.tut,
+    firstPrep: Game.firstPrep || 'done',
     skins: Game.skins, questsClaimed: Game.questsClaimed, achClaimed: Game.achClaimed,
     storyClaimed: Game.storyClaimed, storySeen: Game.storySeen, weekly: Game.weekly,
     daily: Game.daily || Daily.read(),
@@ -3215,6 +3217,8 @@ function startBattle(skipTransition = false) {
   if (!skipTransition && typeof LeafTransitionController !== 'undefined') {
     if (LeafTransitionController.isBusy()) return;
     Game.placing = null; clearGhost(); UI.closePanel(); UI.closeShop();
+    if ($('prep-modal')) $('prep-modal').classList.add('hidden');
+    if ($('prep-bar')) $('prep-bar').classList.add('hidden');
     const w = Game.battle;
     const sDef = typeof Weather !== 'undefined' ? Weather.def() : null;
     const sub = `Battle ${w}` + (sDef && sDef.id !== 'spring' ? ` · ${sDef.season}` : '');
@@ -3233,6 +3237,12 @@ function startBattle(skipTransition = false) {
   }
   finishAllJobs();
   Game.placing = null; clearGhost(); UI.closePanel(); UI.closeShop();
+  if ($('prep-modal')) $('prep-modal').classList.add('hidden');
+  if (Game.firstPrep === 'preparing' || Game.firstPrep === 'pending') {
+    Game.firstPrep = 'done';
+    UI.refreshPrepBar();
+    saveGame();
+  }
   const w = Game.battle;
   Game.spawnQueue = makeBattle(w);
   Game.battleTime = 0;
@@ -5190,6 +5200,10 @@ const Advisor = {
     this.syncTutHighlight();
     this.hide();
     if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
+    if (Game.firstPrep === 'pending' && Game.battle === 1 && !(Game.stats && Game.stats.wins > 0)) {
+      UI.openFirstBattlePrep();
+      return;
+    }
     saveGame();
     UI.toast('Tour complete! Build your base and start Battle 1!');
   },
@@ -5200,6 +5214,8 @@ const Advisor = {
     this.syncTutHighlight();
     this.hide();
     if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
+    if (Game.firstPrep === 'pending') Game.firstPrep = 'done';
+    UI.refreshPrepBar();
     saveGame();
     UI.toast('Tutorial skipped. Have fun defending the nest!');
   },
@@ -7370,7 +7386,7 @@ const Daily = {
     setTimeout(() => { this.close(); UI.toast(`${this.GIFTS[st.idx].name}${tag}: +${fmt(amt)} coins`); this.refreshBadge(); }, 900);
   },
   // shown automatically a moment after entering the base
-  maybeAuto() { setTimeout(() => { if (Game.mode === 'build' && this.state().ready && !UI.anyModal() && !Advisor.isTouring() && Advisor.tut >= TOUR_STEPS.length) this.open(); }, 2600); },
+  maybeAuto() { setTimeout(() => { if (Game.mode === 'build' && this.state().ready && !Game.placing && Game.firstPrep !== 'preparing' && !UI.anyModal() && !Advisor.isTouring() && Advisor.tut >= TOUR_STEPS.length) this.open(); }, 2600); },
 };
 
 /* ------------------------------------------------------------------ */
@@ -7448,6 +7464,12 @@ const UI = {
     if ($('bm-sel-colony')) $('bm-sel-colony').onclick = () => { Audio.init(); Audio.sfx('click'); this.setBattleMode('colony'); };
     if ($('bm-sel-war')) $('bm-sel-war').onclick = () => { Audio.init(); Audio.sfx('click'); this.setBattleMode('war'); };
     $('btn-battle').onclick = () => { Audio.init(); this.launchSelectedBattle(); };
+    if ($('prep-open-shop')) $('prep-open-shop').onclick = () => { Audio.init(); Audio.sfx('click'); this.closeFirstBattlePrep(true); };
+    if ($('prep-dismiss')) $('prep-dismiss').onclick = () => { Audio.init(); Audio.sfx('click'); this.closeFirstBattlePrep(false); };
+    if ($('prep-modal')) $('prep-modal').addEventListener('pointerdown', (e) => { if (e.target.id === 'prep-modal') this.closeFirstBattlePrep(false); });
+    if ($('prep-chip-def')) $('prep-chip-def').onclick = () => { Audio.init(); Audio.sfx('click'); this.shopTab = 'defense'; this.openShop(); };
+    if ($('prep-chip-wall')) $('prep-chip-wall').onclick = () => { Audio.init(); Audio.sfx('click'); this.shopTab = 'wall'; this.openShop(); };
+    if ($('prep-go-battle')) $('prep-go-battle').onclick = () => { Audio.init(); startBattle(); };
     $('btn-pulse').onclick = () => triggerPulse();
     $('chip-cancel').onclick = () => cancelPlacing();
     $('p-close').onclick = () => this.closePanel();
@@ -7610,7 +7632,7 @@ const UI = {
     return edges;
   },
   anyModal() {
-    return ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'menu', 'goodbye', 'notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result']
+    return ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'prep-modal', 'menu', 'goodbye', 'notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
   },
   confirm(title, text, cb) { $('confirm-title').textContent = title; $('confirm-text').textContent = text; this.confirmCb = cb; $('confirm').classList.remove('hidden'); },
@@ -7659,12 +7681,14 @@ const UI = {
     if ($('pvp-hud')) $('pvp-hud').classList.toggle('hidden', !pvp);
     if ($('pvp-bar')) $('pvp-bar').classList.toggle('hidden', !pvp);
     if ($('btn-nest')) $('btn-nest').classList.toggle('hidden', pvp);
-    $('mode-tag').classList.toggle('hidden', !build || !!Game.placing);
+    const prepActive = build && Game.battle === 1 && Game.firstPrep === 'preparing';
+    $('mode-tag').classList.toggle('hidden', !build || !!Game.placing || prepActive);
     document.body.classList.toggle('mode-battle', battle);
     document.body.classList.toggle('mode-pvp', pvp);
     document.body.classList.toggle('mode-place', build && !!Game.placing);
     this.refreshChip();
     this.refreshRaiders();
+    this.refreshPrepBar();
     if (typeof UIShell !== 'undefined') {
       UIShell.refreshHUD();
       UIShell.syncRightHud();
@@ -7719,9 +7743,10 @@ const UI = {
   refreshRaiders() { $('raiders-left').textContent = Game.enemies.length + Game.spawnQueue.length; },
   refreshChip() {
     const P = Game.placing, chip = $('place-chip');
+    const prepActive = Game.mode === 'build' && Game.battle === 1 && Game.firstPrep === 'preparing';
     document.body.classList.toggle('mode-place', Game.mode === 'build' && !!P);
-    if (!P) { chip.classList.add('hidden'); $('mode-tag').classList.toggle('hidden', Game.mode !== 'build'); Advisor.syncTutHighlight(); return; }
-    chip.classList.remove('hidden'); $('mode-tag').classList.add('hidden');
+    if (!P) { chip.classList.add('hidden'); $('mode-tag').classList.toggle('hidden', Game.mode !== 'build' || prepActive); this.refreshPrepBar(); Advisor.syncTutHighlight(); return; }
+    chip.classList.remove('hidden'); $('mode-tag').classList.add('hidden'); this.refreshPrepBar();
     const type = P.move ? P.move.type : P.type, def = BUILD[type];
     $('chip-img').src = thumbOf(type, P.move ? P.move.level : 1);
     $('chip-name').textContent = P.move ? `Moving ${type === 'wall' ? WALL_TIERS[P.move.level - 1].name : def.name}` : def.name;
@@ -7832,6 +7857,7 @@ const UI = {
     $('p-actions').innerHTML = acts.join('');
     $('p-actions').querySelectorAll('button').forEach((el) => { el.onclick = () => panelAction(el.dataset.a); });
     $('panel').classList.remove('hidden');
+    this.refreshPrepBar();
     Tutorial.reposition();
   },
   openNestPanel() {
@@ -7871,9 +7897,71 @@ const UI = {
     $('p-actions').innerHTML = `<button class="btn-primary" data-a="nestup" ${Game.mode !== 'build' ? 'disabled' : ''}>${max ? `Royal Rank ${Game.royal + 1}` : `Upgrade to Lv ${nl}`} <span class="pc">${coinSpan}<span class="${Game.coins < c ? 'cost-x' : ''}">${fmt(c)}</span></span></button>`;
     $('p-actions').querySelectorAll('button').forEach((el) => { el.onclick = () => panelAction(el.dataset.a); });
     $('panel').classList.remove('hidden');
+    this.refreshPrepBar();
     Tutorial.reposition();
   },
-  closePanel() { $('panel').classList.add('hidden'); this.panelFor = null; Game.selected = null; Tutorial.reposition(); },
+  closePanel() { $('panel').classList.add('hidden'); this.panelFor = null; Game.selected = null; this.refreshPrepBar(); Tutorial.reposition(); },
+  /* ---------- first battle preparation ---------- */
+  openFirstBattlePrep() {
+    if (Game.mode !== 'build' || Game.firstPrep !== 'pending' || Game.battle !== 1 || (Game.stats && Game.stats.wins > 0)) return;
+    Game.firstPrep = 'preparing';
+    saveGame();
+    cancelPlacing();
+    this.closePanel();
+    this.closeShop();
+    if ($('prep-modal')) $('prep-modal').classList.remove('hidden');
+    this.refreshPrepBar();
+    if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
+    Platform.syncGameplay();
+    Tutorial.reposition();
+  },
+  closeFirstBattlePrep(openShopAfter = false) {
+    if ($('prep-modal')) $('prep-modal').classList.add('hidden');
+    if (openShopAfter && Game.mode === 'build') {
+      this.shopTab = 'defense';
+      this.openShop();
+      return;
+    }
+    this.refreshPrepBar();
+    if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
+    Platform.syncGameplay();
+    Tutorial.reposition();
+    if (Game.mode === 'build' && Game.firstPrep === 'preparing') {
+      UI.toast('Visit Shop to build Defenses & Walls, then press Start Battle');
+    }
+  },
+  refreshPrepBar() {
+    const bar = $('prep-bar');
+    if (!bar) return;
+    const prepActive = Game.mode === 'build' && Game.battle === 1 && Game.firstPrep === 'preparing';
+    const hasDef = Game.buildings.some((b) => BUILD[b.type] && BUILD[b.type].cat === 'defense');
+    const hasWall = Game.buildings.some((b) => b.type === 'wall');
+    const defEl = $('prep-chip-def'), wallEl = $('prep-chip-wall'), goEl = $('prep-go-battle');
+    if (defEl) {
+      defEl.classList.toggle('done', hasDef);
+      const chk = defEl.querySelector('.prep-check');
+      if (chk) chk.textContent = hasDef ? '✓' : '○';
+    }
+    if (wallEl) {
+      wallEl.classList.toggle('done', hasWall);
+      const chk = wallEl.querySelector('.prep-check');
+      if (chk) chk.textContent = hasWall ? '✓' : '○';
+    }
+    if (goEl) goEl.classList.toggle('hidden', !prepActive || (!hasDef && !hasWall));
+    if ($('btn-battle')) $('btn-battle').classList.toggle('prep-ready', prepActive && hasDef && hasWall);
+    const blockingUi = !!(
+      Game.placing
+      || ($('shop') && !$('shop').classList.contains('hidden'))
+      || ($('panel') && !$('panel').classList.contains('hidden'))
+      || ($('prep-modal') && !$('prep-modal').classList.contains('hidden'))
+    );
+    bar.classList.toggle('hidden', !prepActive || blockingUi);
+    if ($('mode-tag') && prepActive) $('mode-tag').classList.add('hidden');
+    if (prepActive && hasDef && hasWall && !Game._prepReadyHinted) {
+      Game._prepReadyHinted = true;
+      this.toast('Defenses & Walls ready! Press Start Battle when you are set.');
+    }
+  },
   /* ---------- shop ---------- */
   openShop() {
     if (Game.mode !== 'build') return;
@@ -7881,12 +7969,13 @@ const UI = {
     $('shop-coins').textContent = fmt(Game.coins);
     this.renderShop();
     $('shop').classList.remove('hidden');
+    this.refreshPrepBar();
     Advisor.syncTutHighlight();
     setTimeout(() => Tutorial.reposition(), 240);
     CrazyAds.refreshAdUI();
     Platform.syncGameplay();
   },
-  closeShop() { $('shop').classList.add('hidden'); Advisor.syncTutHighlight(); CrazyAds.refreshAdUI(); Platform.syncGameplay(); },
+  closeShop() { $('shop').classList.add('hidden'); this.refreshPrepBar(); Advisor.syncTutHighlight(); CrazyAds.refreshAdUI(); Platform.syncGameplay(); },
   renderShop() {
     const L = Game.nest.level;
     $('shop-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.shopTab));
@@ -8131,7 +8220,7 @@ function onUp(ev) {
   Ptr.down = false;
   const wasPaint = Ptr.painting; Ptr.painting = false;
   const suppressTap = Ptr.suppressTap; Ptr.suppressTap = false;
-  if (wasPaint) { queueSave(); return; }
+  if (wasPaint) { queueSave(); UI.refreshAll(); return; }
   if (cancelled || suppressTap) return;
   if (Game.mode === 'menu' || UI.anyModal()) return;
   const p = toWorld(ev);
@@ -8181,6 +8270,7 @@ window.addEventListener('keydown', (ev) => {
     if (!$('quests').classList.contains('hidden')) { $('quests').classList.add('hidden'); Platform.syncGameplay(); return; }
     if (!$('skins').classList.contains('hidden')) { SkinsUI.close(); return; }
     if (!$('shop').classList.contains('hidden')) { UI.closeShop(); return; }
+    if ($('prep-modal') && !$('prep-modal').classList.contains('hidden')) { UI.closeFirstBattlePrep(false); return; }
     if (!$('colony').classList.contains('hidden')) { $('colony').classList.add('hidden'); if (typeof UIShell !== 'undefined') UIShell.syncRightHud(); Platform.syncGameplay(); return; }
     if (!$('settings').classList.contains('hidden')) { $('set-done').click(); return; }
     if (!$('controls').classList.contains('hidden')) { $('controls-done').click(); return; }
@@ -8242,7 +8332,7 @@ function clearWorld() {
   if (Game.nest) for (const s of Game.nest.soldiers) scene.remove(s.obj);
   for (const u of [Game.hero, Game.queen]) if (u) scene.remove(u.obj);
   Game.hero = null; Game.queen = null;
-  Object.assign(Game, { buildings: [], destroying: [], enemies: [], shots: [], floaters: [], workers: [], jobs: [], corpses: [], spawnQueue: [], battleStats: null, placing: null, selected: null, pulseCd: 0, skills: { soldier: 0, leader: 0, queen: 0 }, buffTimers: { soldierRally: 0 }, shake: 0, speed: 1 });
+  Object.assign(Game, { buildings: [], destroying: [], enemies: [], shots: [], floaters: [], workers: [], jobs: [], corpses: [], spawnQueue: [], battleStats: null, placing: null, selected: null, pulseCd: 0, skills: { soldier: 0, leader: 0, queen: 0 }, buffTimers: { soldierRally: 0 }, shake: 0, speed: 1, _prepReadyHinted: false });
   $('btn-speed').textContent = '1×';
   clearGhost();
 }
@@ -8293,6 +8383,13 @@ async function loadWorld(d) {
   DualArmy.ensureState(Game);
   PvPArena.ensureState(Game);
   Advisor.seen = d && d.tips && typeof d.tips === 'object' ? d.tips : {}; Advisor.tut = d ? (d.tut ?? 99) : -1; Advisor.queue = [];
+  if (!d) {
+    Game.firstPrep = 'pending';
+  } else if (d.firstPrep === 'pending' || d.firstPrep === 'preparing' || d.firstPrep === 'done') {
+    Game.firstPrep = (Game.battle > 1 || (Game.stats && Game.stats.wins > 0)) ? 'done' : d.firstPrep;
+  } else {
+    Game.firstPrep = (Advisor.tut >= 99 || Game.battle > 1 || (Array.isArray(d.b) && d.b.length > 0)) ? 'done' : 'pending';
+  }
   Game.nest = makeNest(nestLv);
   applyNestStats();
   rebuildNest(true); refreshBuildArea(); Jungle.finishClear(true); Jungle.setHalf(NestCfg.buildHalf(Game.nest.level), false);
@@ -8346,8 +8443,8 @@ async function continueGame() {
 function showMenu() {
   Game.mode = 'menu'; Game.paused = false;
   document.body.classList.remove('mode-battle', 'mode-pvp', 'mode-place', 'grabbing');
-  ['hud', 'bottombar', 'panel', 'mode-tag', 'hub-wrap', 'battle-mode-switch', 'pvp-hud', 'pvp-bar'].forEach((id) => $(id) && $(id).classList.add('hidden'));
-  ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result'].forEach((id) => $(id) && $(id).classList.add('hidden'));
+  ['hud', 'bottombar', 'panel', 'mode-tag', 'prep-bar', 'hub-wrap', 'battle-mode-switch', 'pvp-hud', 'pvp-bar'].forEach((id) => $(id) && $(id).classList.add('hidden'));
+  ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'prep-modal', 'notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result'].forEach((id) => $(id) && $(id).classList.add('hidden'));
   Advisor.clear();
   const d = readSave();
   $('btn-continue').classList.toggle('hidden', !d);
@@ -8609,7 +8706,22 @@ async function ensureWorldInit() {
     last = performance.now();
     requestAnimationFrame(frame);
 
-    const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); }).catch((e) => console.warn('platform', e));
+    const sdkReady = Platform.init().then(() => {
+      Platform.loadingStart();
+      checkRotate();
+      if (Platform.sdk) {
+        loadSettings();
+        Audio.applyMute();
+        if (Game.mode === 'menu') {
+          const d = readSave();
+          $('btn-continue').classList.toggle('hidden', !d);
+          $('btn-new').textContent = d ? 'New Game' : 'Start';
+          $('menu-save').textContent = d ? `Saved kingdom: Nest Lv ${d.nest || 1}${d.royal ? ` · Royal Rank ${d.royal}` : ''} · Battle ${d.battle || 1}` : '';
+          UI.refreshMenuUser();
+          Leaderboard.refreshUser().then(() => UI.refreshMenuUser());
+        }
+      }
+    }).catch((e) => console.warn('platform', e));
     if (mobile) {
       const hsp = $('home-sparks');
       if (hsp) { hsp.width = 1; hsp.height = 1; }
