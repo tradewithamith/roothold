@@ -6,14 +6,11 @@ window.UIShell = (() => {
   const MODAL_IDS = ['notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result'];
 
   const state = {
-    objCollapsed: false,
-    cmdCollapsed: false,
     creatureTab: 'all',
     pvpTab: 'match',
     cloudRaids: null,
     pvpLoadingRaids: false,
     dismissedNotifs: new Set(),
-    lastAdvisorBusy: false,
   };
 
   function safeFmt(n) {
@@ -35,10 +32,6 @@ window.UIShell = (() => {
     if (p === 'android') return 'Android';
     if (p === 'steam') return 'Steam';
     return 'Web';
-  }
-
-  function xpForLevel(lv) {
-    return Math.round(120 * Math.pow(1.18, Math.max(0, lv - 1)));
   }
 
   function getSnapshot() {
@@ -139,9 +132,6 @@ window.UIShell = (() => {
     refreshNotificationBadges();
   }
 
-  function closeHub() {}
-  function toggleHub() {}
-
   function openHubSection(key) {
     if (typeof Audio !== 'undefined') { Audio.init(); Audio.sfx('click'); }
     if (key === 'shop') {
@@ -169,7 +159,7 @@ window.UIShell = (() => {
     const touringHub = !!(stepSpec && stepSpec.glowId === 'hub-wrap');
     const advEl = byId('advisor');
     const advVisible = ((typeof Advisor !== 'undefined' && (Advisor.showing || Advisor.isTouring()))
-      || (advEl && !advEl.classList.contains('hidden'))) && !touringHub;
+      || (advEl && !advEl.classList.contains('hidden') && advEl.classList.contains('show'))) && !touringHub;
     return !!advVisible;
   }
 
@@ -178,31 +168,6 @@ window.UIShell = (() => {
     if (hubWrap && typeof Game !== 'undefined') {
       const showHub = Game.mode === 'build' && !Game.placing && !hasBlockingOverlay();
       hubWrap.classList.toggle('hidden', !showHub);
-    }
-    const wrap = byId('right-hud');
-    const objBox = byId('hud-objectives');
-    const cmdBox = byId('hud-command');
-    if (!wrap || typeof Game === 'undefined') return;
-
-    if (Game.mode === 'menu' || Game.mode === 'result' || Game.mode === 'pvp' || hasBlockingOverlay()) {
-      wrap.classList.add('hidden');
-      if (objBox) objBox.classList.add('hidden');
-      if (cmdBox) cmdBox.classList.add('hidden');
-      return;
-    }
-
-    wrap.classList.remove('hidden');
-    if (objBox) {
-      objBox.classList.remove('hidden');
-      objBox.classList.toggle('collapsed', state.objCollapsed);
-    }
-    if (cmdBox) {
-      cmdBox.classList.remove('hidden');
-      const stepSpec = (typeof Advisor !== 'undefined' && Advisor.isTouring() && typeof TOUR_STEPS !== 'undefined')
-        ? TOUR_STEPS[Advisor.tut]
-        : null;
-      const touringHub = !!(stepSpec && stepSpec.glowId === 'hub-wrap');
-      cmdBox.classList.toggle('collapsed', state.cmdCollapsed && !touringHub);
     }
   }
 
@@ -236,109 +201,9 @@ window.UIShell = (() => {
   }
 
   function refreshHUD() {
-    const snap = getSnapshot();
-    const lvEl = byId('hud-prof-lv');
-    const nameEl = byId('hud-prof-name');
-    const fillEl = byId('hud-prof-xp-fill');
-    const imgEl = byId('hud-prof-img');
-    const lv = snap.profile.level || 1;
-    const need = xpForLevel(lv);
-    const curXp = Math.min(need, snap.profile.xp || 0);
-    if (lvEl) lvEl.textContent = `Lv ${lv}`;
-    if (nameEl) nameEl.textContent = snap.username;
-    if (fillEl) fillEl.style.width = `${Math.round((curXp / need) * 100)}%`;
-    if (imgEl && typeof queenConceptArt === 'function') imgEl.src = queenConceptArt();
-
     refreshCommandDrawer();
-    refreshObjectives();
     refreshNotificationBadges();
-  }
-
-  function refreshObjectives() {
-    const box = byId('hud-objectives');
-    const listEl = byId('obj-list');
-    if (!box || !listEl || typeof Game === 'undefined') return;
-
     syncRightHud();
-    if (hasBlockingOverlay() || Game.mode === 'menu' || Game.mode === 'result' || state.objCollapsed) return;
-
-    const rows = [];
-    if (Game.mode === 'battle') {
-      const rem = (Game.enemies ? Game.enemies.length : 0) + (Game.spawnQueue ? Game.spawnQueue.length : 0);
-      const bosses = typeof BattleCfg !== 'undefined' ? BattleCfg.bosses(Game.battle) : [];
-      rows.push({
-        label: bosses.length ? `Boss Siege · Battle ${Game.battle}` : `Defend Clearing · Battle ${Game.battle}`,
-        meta: `${rem} left`,
-        pct: Math.max(8, Math.min(100, Math.round(100 - rem * 2))),
-        tone: 'warn',
-      });
-      const hpPct = Game.nest ? Math.round((Game.nest.hp / Math.max(1, Game.nest.maxHp)) * 100) : 100;
-      rows.push({
-        label: "Queen's Nest HP",
-        meta: `${hpPct}%`,
-        pct: hpPct,
-        tone: hpPct < 40 ? 'danger' : 'good',
-      });
-    } else {
-      const bCount = Game.buildings ? Game.buildings.length : 0;
-      const bosses = typeof BattleCfg !== 'undefined' ? BattleCfg.bosses(Game.battle) : [];
-      rows.push({
-        label: bosses.length ? `Boss · Battle ${Game.battle}` : `Prepare · Battle ${Game.battle}`,
-        meta: `${bCount} built`,
-        pct: Math.min(100, Math.round((bCount / Math.max(3, Game.nest.level + 2)) * 100)),
-        tone: 'amber',
-        action: () => { if (typeof startBattle === 'function') startBattle(); },
-      });
-
-      if (typeof nestUpCost === 'function' && Game.nest) {
-        const cost = nestUpCost();
-        const ready = Game.coins >= cost;
-        rows.push({
-          label: `Nest Lv ${Game.nest.level + 1}`,
-          meta: ready ? 'Ready' : `${safeFmt(Game.coins)} / ${safeFmt(cost)}`,
-          pct: Math.min(100, Math.round((Game.coins / Math.max(1, cost)) * 100)),
-          tone: ready ? 'good' : 'amber',
-          action: () => { if (typeof selectNest === 'function') selectNest(); },
-        });
-      }
-
-      if (typeof Quests !== 'undefined') {
-        const readyQ = Quests.readyCount();
-        const nextQ = Quests.QUESTS.find((q) => !Game.questsClaimed[q.id]);
-        if (readyQ > 0) {
-          rows.push({
-            label: `${readyQ} Quest Reward${readyQ > 1 ? 's' : ''}`,
-            meta: 'Claim',
-            pct: 100,
-            tone: 'good',
-            action: () => Quests.open(),
-          });
-        } else if (nextQ) {
-          const cur = Math.min(nextQ.target, nextQ.val());
-          rows.push({
-            label: nextQ.title,
-            meta: `${safeFmt(cur)} / ${safeFmt(nextQ.target)}`,
-            pct: Math.round((cur / Math.max(1, nextQ.target)) * 100),
-            tone: 'amber',
-            action: () => Quests.open(),
-          });
-        }
-      }
-    }
-
-    listEl.innerHTML = rows.map((r, i) => `
-      <button type="button" class="obj-item ${r.action ? 'clickable' : ''}" data-obj="${i}">
-        <div class="obj-top"><span class="obj-name">${r.label}</span><span class="obj-meta">${r.meta}</span></div>
-        <div class="obj-bar"><div class="obj-fill tone-${r.tone}" style="width:${r.pct}%"></div></div>
-      </button>
-    `).join('');
-
-    listEl.querySelectorAll('[data-obj]').forEach((el) => {
-      const r = rows[Number(el.dataset.obj)];
-      if (r && r.action) {
-        el.onclick = () => { if (typeof Audio !== 'undefined') Audio.sfx('click'); r.action(); };
-      }
-    });
   }
 
   function closeAllModals(exceptId = null) {
@@ -1214,12 +1079,9 @@ window.UIShell = (() => {
     hook('notif-close', () => closeAllModals());
     hook('notifications', (e) => { if (e.target.id === 'notifications') closeAllModals(); });
 
-    hook('btn-pvp', openBattleModes);
     hook('bm-close', () => closeAllModals());
     hook('battle-modes', (e) => { if (e.target.id === 'battle-modes') closeAllModals(); });
 
-    hook('btn-creatures', () => openCreatures('all'));
-    hook('cmd-creatures', () => openCreatures('all'));
     hook('creatures-close', () => closeAllModals());
     hook('creatures', (e) => { if (e.target.id === 'creatures') closeAllModals(); });
     const cTabs = byId('creatures-tabs');
@@ -1233,23 +1095,12 @@ window.UIShell = (() => {
       });
     }
 
-    hook('btn-army', () => openArmyHub());
-    hook('cmd-army', () => openArmyHub());
     const closeArmy = () => {
       closeAllModals();
       if (typeof Advisor !== 'undefined') Advisor.syncTutHighlight();
     };
     hook('army-close', closeArmy);
     hook('army-hub', (e) => { if (e.target.id === 'army-hub') closeArmy(); });
-
-    hook('btn-colony', () => {
-      if (typeof Audio !== 'undefined') { Audio.init(); Audio.sfx('click'); }
-      if (typeof UI !== 'undefined') UI.openColony();
-    });
-    hook('cmd-colony', () => {
-      if (typeof Audio !== 'undefined') { Audio.init(); Audio.sfx('click'); }
-      if (typeof UI !== 'undefined') UI.openColony();
-    });
 
     hook('pvp-close', () => closeAllModals());
     hook('pvp-arena', (e) => { if (e.target.id === 'pvp-arena') closeAllModals(); });
@@ -1286,33 +1137,17 @@ window.UIShell = (() => {
       if (typeof PvPArena !== 'undefined') PvPArena.exitArena(true);
     });
 
-    hook('hud-profile', () => {
-      if (typeof selectNest === 'function' && typeof Game !== 'undefined' && Game.mode === 'build') selectNest();
-    });
-
-    hook('obj-toggle', () => {
-      state.objCollapsed = !state.objCollapsed;
-      if (typeof Audio !== 'undefined') Audio.sfx('click');
-      refreshObjectives();
-    });
-
-    hook('cmd-toggle', () => {
-      state.cmdCollapsed = !state.cmdCollapsed;
-      if (typeof Audio !== 'undefined') Audio.sfx('click');
-      syncRightHud();
-    });
-
     document.querySelectorAll('.hub-card[data-hub]').forEach((card) => {
       card.onclick = () => openHubSection(card.dataset.hub);
     });
 
     const advEl = byId('advisor');
     if (advEl && typeof MutationObserver !== 'undefined') {
+      let lastAdvVis = !advEl.classList.contains('hidden');
       const obs = new MutationObserver(() => {
         const busy = !advEl.classList.contains('hidden');
-        if (busy !== state.lastAdvisorBusy) {
-          state.lastAdvisorBusy = busy;
-          refreshObjectives();
+        if (busy !== lastAdvVis) {
+          lastAdvVis = busy;
           syncRightHud();
         }
       });
@@ -1322,11 +1157,9 @@ window.UIShell = (() => {
 
   return {
     MODAL_IDS,
-    xpForLevel,
     init() { bindEvents(); },
     refreshMenu,
     refreshHUD,
-    refreshObjectives,
     syncRightHud,
     openNotifications,
     openBattleModes,
@@ -1338,7 +1171,5 @@ window.UIShell = (() => {
     showPvPResult,
     onArmyChanged,
     closeAllModals,
-    toggleHub,
-    closeHub,
   };
 })();

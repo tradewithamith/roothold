@@ -973,7 +973,7 @@ const WeatherAudio = {
   update(dt) {
     if (!this.ready || !Audio.ctx) return;
     const c = Audio.ctx;
-    const active = Game.mode !== 'menu' && !Game.paused && !document.hidden && !Platform.adBusy && !Audio.muted && !Audio.platformMuted && !Audio.adMuted && Settings.sfx > 0.01 && c.state === 'running' && (typeof Loading === 'undefined' || !Loading.shown);
+    const active = Game.mode !== 'menu' && !Game.paused && !document.hidden && !Platform.adBusy && !Audio.muted && !Audio.platformMuted && !Audio.adMuted && Settings.sfx > 0.01 && c.state === 'running';
 
     let kind = 'spring';
     if (typeof Weather !== 'undefined') {
@@ -1752,6 +1752,7 @@ canvas3d.addEventListener('webglcontextrestored', () => {
   webglLost = false;
   if (typeof Game !== 'undefined') Game.wallsDirty = true;
   if (sun && sun.shadow && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  applyQualitySetting();
   resize();
   if (typeof render === 'function') render();
 }, false);
@@ -1807,8 +1808,9 @@ function resize() {
   stage.style.width = `${VIEW_W}px`; stage.style.height = `${VIEW_H}px`;
   canvas3d.style.width = overlay.style.width = `${VIEW_W}px`; canvas3d.style.height = overlay.style.height = `${VIEW_H}px`;
   stage.style.transform = `translate(${-VIEW_W * SCALE / 2}px, ${-VIEW_H * SCALE / 2}px) scale(${SCALE})`;
-  const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H);
   const mobile = IS_MOBILE || isMobile;
+  const mobScale = mobile ? Math.min(1.82, Math.max(1.08, 0.94 / SCALE)) : 1;
+  const ds = document.documentElement.style; ds.setProperty('--s', SCALE); ds.setProperty('--lw', VIEW_W); ds.setProperty('--lh', VIEW_H); ds.setProperty('--ms', mobScale);
   const maxDpr = (IS_IOS && IS_CRAZY) ? 1.0 : mobile ? (Quality.level === 2 ? 1.25 : Quality.level === 1 ? 1.05 : 0.9) : (Quality.level === 2 ? 2 : Quality.level === 1 ? 1.25 : 1);
   const rawDpr = Math.max(0.75, Math.min(maxDpr, (window.devicePixelRatio || 1) * SCALE));
   if (mobile) {
@@ -4290,18 +4292,18 @@ function endBattle(won) {
 function restoreBase() {
   for (const e of Game.enemies) disposeObj(e.obj);
   for (const c of Game.corpses) disposeObj(c.obj);
-  for (const d of Game.destroying) scene.remove(d.obj);
+  for (const d of Game.destroying) disposeObj(d.obj);
   Game.enemies = []; Game.corpses = []; Game.destroying = []; Game.spawnQueue = [];
   for (const b of Game.buildings) {
-    if (b.rubble) { scene.remove(b.rubble); b.rubble = null; }
+    if (b.rubble) { disposeObj(b.rubble); b.rubble = null; }
     BuildFX.clear(b);
     b.dead = false; b.hp = b.maxHp; b.armed = true; b.sapT = 0; b.beamTarget = null;
     b.rearmT = 0; b.rearmedOnce = false;
     if (b.obj) { b.obj.visible = true; b.obj.scale.setScalar(BS); }
-    for (const s of b.soldiers) scene.remove(s.obj);
+    for (const s of b.soldiers) disposeObj(s.obj);
     b.soldiers = [];
   }
-  for (const s of Game.nest.soldiers) scene.remove(s.obj);
+  for (const s of Game.nest.soldiers) disposeObj(s.obj);
   Game.nest.soldiers = [];
   Game.nest.hp = Game.nest.maxHp; Game.nest.flash = 0;
   for (const u of [Game.hero, Game.queen]) if (u) { const h = heroHome(u.kind); Object.assign(u, { x: h.x, y: h.y, dead: false, hp: u.maxHp, target: null }); u.obj.visible = true; }
@@ -4868,7 +4870,6 @@ async function renderThumbnails() {
 }
 let _lvThumbRig = null, _lvThumbTimer = 0;
 function _scheduleThumbRigDispose() {
-  if (!IS_MOBILE) return;
   clearTimeout(_lvThumbTimer);
   _lvThumbTimer = setTimeout(() => {
     if (_lvThumbRig) { disposeRig(_lvThumbRig); _lvThumbRig = null; }
@@ -4981,7 +4982,8 @@ const TOUR_STEPS = [
     speaker: 'leader',
     title: 'War Army & Home Colony',
     text: 'Inside War Army you buy Battle Creatures with coins, upgrade them with coins, and enter real-player War without risking Home Colony guards.',
-    el: () => $('btn-army') || $('hub-wrap'),
+    el: () => document.querySelector('#hub-wrap .hub-card[data-hub="army"]') || $('hub-wrap'),
+    glowEl: () => document.querySelector('#hub-wrap .hub-card[data-hub="army"]'),
     glowId: 'hub-wrap',
     dir: 'left',
     hint: 'Buy & Upgrade War Creatures',
@@ -5082,9 +5084,10 @@ const Tutorial = {
     spot.style.width = `${Math.round(rw)}px`;
     spot.style.height = `${Math.round(rh)}px`;
     const dir = spec.dir || 'down';
+    const leftEdgeFlip = dir === 'left' && rx < vw * 0.35;
     arrow.className = `tut-arrow ${dir}`;
     arrow.setAttribute('title', spec.hint || '');
-    const ax = dir === 'left' ? Math.max(28, rx - 24) : clamp(rx + rw / 2, 36, vw - 36);
+    const ax = leftEdgeFlip ? Math.min(vw - 28, rx + rw + 24) : (dir === 'left' ? Math.max(28, rx - 24) : clamp(rx + rw / 2, 36, vw - 36));
     const ay = dir === 'left'
       ? clamp(ry + rh / 2, 48, vh - 48)
       : (dir === 'up' ? Math.min(vh - 28, ry + rh + 24) : Math.max(28, ry - 24));
@@ -5103,14 +5106,16 @@ const Advisor = {
     return this.tut >= 0 && this.tut < TOUR_STEPS.length;
   },
   syncTutHighlight() {
-    ['btn-shop', 'btn-colony', 'btn-nest', 'btn-battle', 'hub-wrap', 'battle-mode-switch'].forEach((id) => {
+    ['btn-nest', 'btn-battle', 'hub-wrap', 'battle-mode-switch'].forEach((id) => {
       const el = $(id);
       if (el) el.classList.remove('tut-glow');
     });
+    document.querySelectorAll('#hub-wrap .hub-card.tut-glow').forEach((el) => el.classList.remove('tut-glow'));
     const adv = $('advisor');
     const modalOpen = typeof UI !== 'undefined' && UI.anyModal();
     if (!this.isTouring()) {
       if (adv) adv.classList.remove('tour-active');
+      if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
       Tutorial.reposition();
       return;
     }
@@ -5119,11 +5124,14 @@ const Advisor = {
         adv.classList.remove('show');
         adv.classList.add('hidden');
       }
+      if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
       Tutorial.reposition();
       return;
     }
+    if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
     const step = TOUR_STEPS[this.tut];
-    if (step && step.glowId && $(step.glowId)) $(step.glowId).classList.add('tut-glow');
+    const glowTarget = step && step.glowEl ? step.glowEl() : (step && step.glowId ? $(step.glowId) : null);
+    if (glowTarget) glowTarget.classList.add('tut-glow');
     if (adv) {
       clearTimeout(this.closeT);
       adv.classList.add('tour-active');
@@ -5178,16 +5186,20 @@ const Advisor = {
   finishTour() {
     this.tut = 99;
     this.queue = [];
+    this.showing = false;
     this.syncTutHighlight();
     this.hide();
+    if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
     saveGame();
     UI.toast('Tour complete! Build your base and start Battle 1!');
   },
   skipTutorial() {
     this.tut = 99;
     this.queue = [];
+    this.showing = false;
     this.syncTutHighlight();
     this.hide();
+    if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
     saveGame();
     UI.toast('Tutorial skipped. Have fun defending the nest!');
   },
@@ -5234,6 +5246,7 @@ const Advisor = {
     if ($('adv-skip')) $('adv-skip').classList.add('hidden');
     if ($('adv-next')) $('adv-next').classList.add('hidden');
     adv.classList.remove('hidden'); void adv.offsetWidth; adv.classList.add('show');
+    if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
     Audio.sfx('click');
     clearTimeout(this.hideT);
     const dur = Math.max(4800, m.text.length * 68);
@@ -5251,6 +5264,7 @@ const Advisor = {
       if ($('adv-next')) $('adv-next').classList.add('hidden');
       if ($('adv-hint')) $('adv-hint').textContent = 'Tap to dismiss';
       this.showing = false;
+      if (typeof UIShell !== 'undefined' && UIShell.syncRightHud) UIShell.syncRightHud();
       setTimeout(() => this.pump(), 900);
     }, 300);
   },
@@ -5405,7 +5419,7 @@ const CloudSync = {
         void this.ensureCrazyGamesSession();
       }
     };
-    window.addEventListener('roothold-cloud-auth', (ev) => {
+    window.addEventListener('roothold:cloud-auth', (ev) => {
       const st = (ev && ev.detail) || this.status();
       if (st && st.signedIn && Game.mode === 'build') {
         this.queuePublish(1200);
@@ -6701,7 +6715,10 @@ const SkinPreview = {
     if (this.plinth) { this.plinth.geometry.dispose(); this.plinth.material.dispose(); this.plinth = null; }
     if (this.ring) { this.ring.geometry.dispose(); this.ring.material.dispose(); this.ring = null; }
     if (this.r) {
-      try { this.r.dispose(); } catch (e) { /* ignore */ }
+      try {
+        if (this.r.forceContextLoss) this.r.forceContextLoss();
+        this.r.dispose();
+      } catch (e) { /* ignore */ }
       this.r = null;
     }
     const cv = $('skin-preview-canvas');
@@ -7191,91 +7208,26 @@ const Home = {
       r: fire ? 2 + Math.random() * 1.6 : 0.8 + Math.random() * 1.4, fire, t: 0, f: 0.4 + Math.random(), tw: 1 + Math.random() * 3, ph: Math.random() * 6 };
   },
 };
-const Loading = {
-  shown: true, p: 0, _running: false, _closeTimer: 0, _runId: 0,
-  set(p) {
-    this.p = clamp(Math.max(this.p, Number(p) || 0), 0, 100);
-    const fill = $('ld-fill'), pct = $('ld-pct');
-    if (fill) fill.style.width = `${this.p}%`;
-    if (pct) pct.textContent = `${Math.round(this.p)}%`;
-  },
-  open() {
-    clearTimeout(this._closeTimer); this._closeTimer = 0;
-    const el = $('loading'); this.p = 0; this.set(0);
-    if (el) el.classList.remove('hidden', 'out');
-    this.shown = true;
-  },
-  close() {
-    clearTimeout(this._closeTimer);
-    const el = $('loading');
-    if (el) el.classList.add('out');
-    this.shown = false;
-    this._closeTimer = setTimeout(() => {
-      this._closeTimer = 0;
-      if (!this.shown && el) el.classList.add('hidden');
-    }, 200);
-  },
-  // show minimal studio splash while world assets & base load, then reveal the game
-  run(work, ms = 650) {
-    if (this._running || _booting) return;
-    this._running = true;
-    const runId = ++this._runId;
-    this.open(); Home.hide();
-    const t0 = performance.now(); let did = false; let workDone = false; let workFailed = false;
-    let rafId = 0, fallbackTimer = 0, finished = false;
-    const startWork = () => {
-      if (did) return;
-      did = true;
-      try {
-        Promise.resolve(work())
-          .catch((e) => { console.error(e); workFailed = true; })
-          .finally(() => { workDone = true; tick(); });
-      } catch (e) {
-        console.error(e);
-        workFailed = true;
-        workDone = true;
-      }
-    };
-    const finishRun = () => {
-      if (finished || runId !== this._runId) return;
-      finished = true;
-      cancelAnimationFrame(rafId);
-      clearTimeout(fallbackTimer);
-      this.set(100);
-      this._running = false;
-      if (workFailed || (typeof Game !== 'undefined' && Game.mode === 'menu')) {
-        if (typeof showMenu === 'function') showMenu();
-        if (workFailed && typeof UI !== 'undefined' && UI.toast) {
-          UI.toast('Failed to load kingdom. Please try again.', true);
-        }
-      }
-      setTimeout(() => { if (runId === this._runId) this.close(); }, 100);
-    };
-    const tick = () => {
-      if (finished || runId !== this._runId) return;
-      const k = Math.min(1, (performance.now() - t0) / ms);
-      this.set(workDone ? k * 100 : Math.min(92, k * 100));
-      if (!did && k > 0.06) startWork();
-      if (k < 1 || !workDone) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        finishRun();
-      }
-    };
-    const scheduleFallback = () => {
-      if (finished || runId !== this._runId) return;
-      fallbackTimer = setTimeout(() => {
-        if (finished || runId !== this._runId) return;
-        const elapsed = performance.now() - t0;
-        if (elapsed >= ms * 0.06 && !did) startWork();
-        if (elapsed >= ms && workDone) finishRun();
-        else scheduleFallback();
-      }, 250);
-    };
-    rafId = requestAnimationFrame(tick);
-    scheduleFallback();
-  },
-};
+let _launching = false;
+async function launchGame(work) {
+  if (_launching || _booting) return;
+  _launching = true;
+  const newBtn = $('btn-new'), contBtn = $('btn-continue');
+  if (newBtn) newBtn.disabled = true;
+  if (contBtn) contBtn.disabled = true;
+  Home.hide();
+  try {
+    await work();
+  } catch (e) {
+    console.error('Failed to launch game:', e);
+    if (typeof showMenu === 'function') showMenu();
+    if (typeof UI !== 'undefined' && UI.toast) UI.toast('Failed to start kingdom. Please try again.', true);
+  } finally {
+    _launching = false;
+    if (newBtn) newBtn.disabled = false;
+    if (contBtn) contBtn.disabled = false;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* 24. Daily Royal Gifts: 7-day streak calendar                          */
@@ -7441,8 +7393,9 @@ const UI = {
     if ($('bm-sel-colony')) $('bm-sel-colony').classList.toggle('on', !isWar);
     if ($('bm-sel-war')) $('bm-sel-war').classList.toggle('on', isWar);
     if (sw) sw.classList.toggle('hidden', Game.mode !== 'build');
-    const lbl = document.querySelector('#btn-battle .bb-label');
+    const lbl = $('battle-btn-label');
     if (lbl) lbl.textContent = isWar ? 'Attack War' : 'Start Battle';
+    if ($('btn-battle')) $('btn-battle').classList.toggle('war-mode', isWar);
     if ($('battle-btn-sub')) {
       if (isWar) {
         const owned = DualArmy.totalOwnedUnits(Game);
@@ -7470,9 +7423,17 @@ const UI = {
     if (typeof UIShell !== 'undefined' && UIShell.closeAllModals) UIShell.closeAllModals(exceptId);
   },
   init() {
-    if ($('btn-shop')) $('btn-shop').onclick = () => { Audio.markActivated(); Audio.init(); Audio.sfx('click'); this.openShop(); };
     $('shop-close').onclick = () => { if (!CrazyAds._pending) this.closeShop(); };
-    const unlock = () => { Audio.markActivated(); Audio.init(); Audio.resume(); };
+    const unlock = () => {
+      Audio.markActivated(); Audio.init(); Audio.resume();
+      if (Audio.ctx && Audio.ctx.state === 'running') {
+        document.removeEventListener('pointerdown', unlock, true);
+        document.removeEventListener('touchstart', unlock, true);
+        document.removeEventListener('touchend', unlock, true);
+        document.removeEventListener('click', unlock, true);
+        document.removeEventListener('keydown', unlock, true);
+      }
+    };
     document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
     document.addEventListener('touchstart', unlock, { capture: true, passive: true });
     document.addEventListener('touchend', unlock, { capture: true, passive: true });
@@ -7490,7 +7451,6 @@ const UI = {
     $('btn-pulse').onclick = () => triggerPulse();
     $('chip-cancel').onclick = () => cancelPlacing();
     $('p-close').onclick = () => this.closePanel();
-    if ($('btn-colony')) $('btn-colony').onclick = () => { Audio.init(); Audio.sfx('click'); this.openColony(); };
     $('btn-daily').onclick = () => { Audio.init(); Daily.open(); };
     $('daily-claim').onclick = () => { if (!CrazyAds._pending) Daily.claim(1); };
     $('daily-ad').onclick = () => { Audio.init(); CrazyAds.claimDailyDouble(); };
@@ -7515,7 +7475,6 @@ const UI = {
       if (Game.mode === 'battle') UI.toast(`${d.ico} ${d.season} (${d.name}): ${d.note} · ${Weather.left} battle${Weather.left === 1 ? '' : 's'} left`);
       else UI.toast(`☀ Build mode is always daytime. Next battle: ${d.ico} ${d.season} (${d.name}) — ${d.note}`);
     };
-    if ($('btn-skins')) $('btn-skins').onclick = () => { Audio.init(); SkinsUI.open(); };
     $('skins-close').onclick = () => SkinsUI.close();
     $('skins').addEventListener('pointerdown', (e) => { if (e.target.id === 'skins') SkinsUI.close(); });
     $('skins-tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { SkinsUI.tab = b.dataset.stab; SkinsUI.view = 'art'; Audio.sfx('click'); SkinsUI.render(); }; });
@@ -7545,8 +7504,8 @@ const UI = {
     this.pvpRivalsEdges = this.bindScroll($('pvp-rivals-grid'));
     this.pvpRaidsEdges = this.bindScroll($('pvp-raids-list'));
     // menu
-    $('btn-new').onclick = () => { if (_booting || Loading._running) return; Audio.init(); Audio.sfx('click'); tryLockLandscape(); if (readSave()) this.confirm('Start a new kingdom?', 'Your saved base will be replaced.', () => Loading.run(newGame)); else Loading.run(newGame); };
-    $('btn-continue').onclick = () => { if (_booting || Loading._running) return; Audio.init(); Audio.sfx('click'); tryLockLandscape(); Loading.run(continueGame); };
+    $('btn-new').onclick = () => { if (_booting || _launching) return; Audio.init(); Audio.sfx('click'); tryLockLandscape(); if (readSave()) this.confirm('Start a new kingdom?', 'Your saved base will be replaced.', () => launchGame(newGame)); else launchGame(newGame); };
+    $('btn-continue').onclick = () => { if (_booting || _launching) return; Audio.init(); Audio.sfx('click'); tryLockLandscape(); launchGame(continueGame); };
     $('rotate').onclick = () => tryLockLandscape();
     $('btn-menu-settings').onclick = () => this.openSettings('menu');
     $('btn-menu-controls').onclick = () => this.openControls('menu');
@@ -7610,7 +7569,7 @@ const UI = {
         }
       });
     };
-    $('confirm-yes').onclick = () => { if (_booting || Loading._running) return; $('confirm').classList.add('hidden'); const cb = this.confirmCb; this.confirmCb = null; if (cb) cb(); Platform.syncGameplay(); };
+    $('confirm-yes').onclick = () => { if (_booting || _launching) return; $('confirm').classList.add('hidden'); const cb = this.confirmCb; this.confirmCb = null; if (cb) cb(); Platform.syncGameplay(); };
     $('confirm-no').onclick = () => { $('confirm').classList.add('hidden'); this.confirmCb = null; Platform.syncGameplay(); };
     // tabs
     $('shop-tabs').innerHTML = SHOP_TABS.map((t) => `<button data-tab="${t.key}">${t.label}</button>`).join('');
@@ -7684,8 +7643,6 @@ const UI = {
   refreshAll() {
     const build = Game.mode === 'build', battle = Game.mode === 'battle', pvp = Game.mode === 'pvp';
     this.refreshCoins(false); this.refreshHeart(); this.refreshPower();
-    if ($('btn-colony')) $('btn-colony').classList.toggle('hidden', !build);
-    if ($('btn-skins')) $('btn-skins').classList.toggle('hidden', !build);
     $('btn-quests').classList.toggle('hidden', !build);
     $('btn-story').classList.toggle('hidden', !build);
     $('btn-daily').classList.toggle('hidden', !build);
@@ -7701,7 +7658,6 @@ const UI = {
     $('battle-info').classList.toggle('hidden', !battle);
     if ($('pvp-hud')) $('pvp-hud').classList.toggle('hidden', !pvp);
     if ($('pvp-bar')) $('pvp-bar').classList.toggle('hidden', !pvp);
-    if ($('btn-shop')) $('btn-shop').classList.toggle('hidden', !build);
     if ($('btn-nest')) $('btn-nest').classList.toggle('hidden', pvp);
     $('mode-tag').classList.toggle('hidden', !build || !!Game.placing);
     document.body.classList.toggle('mode-battle', battle);
@@ -8390,7 +8346,7 @@ async function continueGame() {
 function showMenu() {
   Game.mode = 'menu'; Game.paused = false;
   document.body.classList.remove('mode-battle', 'mode-pvp', 'mode-place', 'grabbing');
-  ['hud', 'bottombar', 'panel', 'mode-tag', 'hub-wrap', 'right-hud', 'battle-mode-switch', 'pvp-hud', 'pvp-bar'].forEach((id) => $(id) && $(id).classList.add('hidden'));
+  ['hud', 'bottombar', 'panel', 'mode-tag', 'hub-wrap', 'battle-mode-switch', 'pvp-hud', 'pvp-bar'].forEach((id) => $(id) && $(id).classList.add('hidden'));
   ['daily', 'shop', 'colony', 'story', 'quests', 'skins', 'pause', 'settings', 'controls', 'result', 'confirm', 'notifications', 'battle-modes', 'creatures', 'army-hub', 'pvp-arena', 'pvp-result'].forEach((id) => $(id) && $(id).classList.add('hidden'));
   Advisor.clear();
   const d = readSave();
@@ -8431,7 +8387,7 @@ function quitGame() {
 /* ------------------------------------------------------------------ */
 function render() {
   if (webglLost || _booting || !_worldInited) return;
-  if (Game.mode === 'menu' || Loading.shown) return;
+  if (Game.mode === 'menu') return;
   if ($('rotate') && !$('rotate').classList.contains('hidden')) return;
   if (IS_MOBILE && typeof SkinPreview !== 'undefined' && SkinPreview.active) return;
   if (typeof LeafTransitionController !== 'undefined' && LeafTransitionController.isCovered()) return;
@@ -8598,16 +8554,24 @@ function handleViewportChange() {
   checkRotate();
   if (typeof Tutorial !== 'undefined') Tutorial.reposition();
 }
-let _worldInited = false, _worldInitPromise = null, _groundImg = null, _decorInited = false;
+let _worldInited = false, _worldInitPromise = null, _groundImg = null, _groundPromise = null, _decorInited = false;
+function loadGroundTexOnce() {
+  if (_groundImg) return Promise.resolve(_groundImg);
+  if (!_groundPromise) {
+    _groundPromise = loadImage('assets/ground.webp', 6000).then((img) => {
+      if (img) _groundImg = img;
+      return img;
+    });
+  }
+  return _groundPromise;
+}
 async function ensureWorldInit() {
   if (_worldInited) return;
   if (_worldInitPromise) return _worldInitPromise;
   _worldInitPromise = (async () => {
     try {
-      if ((IS_MOBILE || isMobile) && !_groundImg) {
-        _groundImg = await loadImage('assets/ground.webp', 6000);
-      }
-      buildGround(_groundImg || null);
+      const groundImg = await loadGroundTexOnce();
+      buildGround(groundImg || null);
       if (IS_MOBILE || isMobile) _groundImg = null;
       await _yieldStartup();
       if (!_decorInited) {
@@ -8626,8 +8590,6 @@ async function ensureWorldInit() {
 }
 (async function boot() {
   const mobile = IS_MOBILE || isMobile;
-  const bootT0 = performance.now();
-  let frameStarted = false;
   try {
     loadSettings();
     if (Settings.quality === 'low') Quality.level = 0;
@@ -8641,66 +8603,33 @@ async function ensureWorldInit() {
     }, { passive: true });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportChange, { passive: true });
     UI.init();
+    if (location.search.includes('debug')) $('debug').classList.remove('hidden');
+    _booting = false;
+    showMenu();
+    last = performance.now();
+    requestAnimationFrame(frame);
+
     const sdkReady = Platform.init().then(() => { Platform.loadingStart(); checkRotate(); }).catch((e) => console.warn('platform', e));
-    Loading.set(15);
     if (mobile) {
       const hsp = $('home-sparks');
       if (hsp) { hsp.width = 1; hsp.height = 1; }
-      Loading.set(60);
     } else {
       try {
         await ensureWorldInit();
-        rebuildNest(true); refreshBuildArea(); setupMoundAnts();
+        if (Game.mode === 'menu') {
+          rebuildNest(true); refreshBuildArea(); setupMoundAnts();
+        }
       } catch (e) { console.warn('world boot', e); }
-      Loading.set(45);
-      requestAnimationFrame(frame);
-      frameStarted = true;
-      const homeArt = ['bg', 'queen', 'leader', 'soldiers', 'worker', 'beetle', 'mantis', 'spider', 'fog'].map((n) => loadImage(`assets/home/${n}.webp`, 4500));
-      const groundReady = loadImage('assets/ground.webp', 6000).then((img) => {
-        _groundImg = img;
-        if (img) try { buildGround(img); } catch (e) { console.warn('ground', e); }
-      });
-      await groundReady;
-      Loading.set(65);
       try { await renderThumbnails(); } catch (e) { console.warn('thumbs', e); }
-      Loading.set(82);
-      await withTimeout(Promise.all(homeArt), 4500);
-      homeArt.length = 0;
-      Loading.set(92);
-    }
-    await withTimeout(sdkReady, mobile ? 2000 : 3000);
-    Loading.set(100);
-    const minSplashMs = mobile ? 360 : 420;
-    const remSplash = Math.max(0, minSplashMs - (performance.now() - bootT0));
-    await new Promise((r) => setTimeout(r, Math.max(mobile ? 60 : 120, remSplash)));
-    if (location.search.includes('debug')) $('debug').classList.remove('hidden');
-    Platform.loadingStop();
-    if (!frameStarted) {
-      last = performance.now();
-      requestAnimationFrame(frame);
-      frameStarted = true;
-    }
-    // On mobile, Audio initializes on the player's first tap/click to comply with iOS Safari & Android Chrome autoplay policies.
-    if (!mobile) {
       try { Audio.init(); } catch (e) { console.warn('audio', e); }
     }
-  } catch (e) {
-    console.error('Boot failure:', e);
-    if (!frameStarted) {
-      last = performance.now();
-      requestAnimationFrame(frame);
-    }
-  } finally {
-    _booting = false;
+    await withTimeout(sdkReady, mobile ? 2000 : 3000);
     Platform.loadingStop();
-    if (mobile) {
-      Loading.close();
-      await new Promise((r) => setTimeout(r, 60));
-      showMenu();
-    } else {
-      showMenu();
-      Loading.close();
-    }
+  } catch (e) {
+    _booting = false;
+    console.error('Boot failure:', e);
+    if ($('menu') && $('menu').classList.contains('hidden')) showMenu();
+    Platform.loadingStop();
   }
 })();
 document.addEventListener('visibilitychange', () => {
