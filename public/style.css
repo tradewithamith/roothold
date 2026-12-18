@@ -2415,34 +2415,41 @@ html[data-mobile="1"] #banner {
   font-size: 46px;
 }
 
-/* ---------- Home / Main Menu (Centered, Unclipped, Preserving Artwork) ---------- */
+/* ---------- Home / Main Menu (Centered, Vertical Button Stack, Unclipped) ---------- */
 html[data-mobile="1"] #menu.home .home-title {
-  top: calc(12px + var(--safe-top));
+  top: calc(24px + var(--safe-top));
 }
 html[data-mobile="1"] #menu.home h1 {
-  font-size: 68px;
-  margin-top: 0;
+  font-size: 88px;
+  margin-top: 2px;
 }
 html[data-mobile="1"] #menu.home .subtitle {
-  font-size: 20px;
+  font-size: 24px;
 }
 html[data-mobile="1"] #menu.home .menu-inner {
-  width: min(380px, calc(100% - 28px));
-  top: calc(138px + var(--safe-top));
+  width: min(350px, calc(100% - 32px));
+  top: calc(59% + var(--safe-top) * 0.25);
   bottom: auto;
-  max-height: calc(var(--lh, 720) * 1px - 150px - var(--safe-top) - var(--safe-bottom));
+  max-height: calc(var(--lh, 720) * 1px - 205px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
   overflow-x: hidden;
   margin: 0;
-  padding: 12px 14px 10px;
-  transform: translateX(-50%);
+  padding: 16px 16px 12px;
+  transform: translate(-50%, -50%);
+}
+html[data-mobile="1"][data-mob-tier="tablet"] #menu.home .home-title {
+  top: calc(36px + var(--safe-top));
 }
 html[data-mobile="1"][data-mob-tier="tablet"] #menu.home h1 {
-  font-size: 84px;
+  font-size: 96px;
+}
+html[data-mobile="1"][data-mob-tier="tablet"] #menu.home .subtitle {
+  font-size: 26px;
 }
 html[data-mobile="1"][data-mob-tier="tablet"] #menu.home .menu-inner {
-  top: calc(200px + var(--safe-top));
-  max-height: calc(var(--lh, 960) * 1px - 220px - var(--safe-top) - var(--safe-bottom));
+  width: min(360px, calc(100% - 36px));
+  top: calc(56% + var(--safe-top) * 0.25);
+  max-height: calc(var(--lh, 960) * 1px - 230px - var(--safe-top) - var(--safe-bottom));
 }
 html[data-mobile="1"] .home.play .home-title,
 html[data-mobile="1"] #menu.home.play .menu-inner {
@@ -2451,33 +2458,32 @@ html[data-mobile="1"] #menu.home.play .menu-inner {
   opacity: 1;
 }
 html[data-mobile="1"] .home.play .home-title { transform: none; }
-html[data-mobile="1"] #menu.home.play .menu-inner { transform: translateX(-50%); }
+html[data-mobile="1"] #menu.home.play .menu-inner { transform: translate(-50%, -50%); }
 
 html[data-mobile="1"] #menu.home .menu-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 html[data-mobile="1"] #menu.home .btn-big {
-  grid-column: 1 / -1;
   margin-top: 0;
-  min-height: 46px;
-  padding: 8px 14px;
-  font-size: 20px;
+  min-height: 50px;
+  padding: 11px 18px;
+  font-size: 23px;
+}
+html[data-mobile="1"] #menu.home .menu-buttons .btn-big + .btn-big {
+  margin-top: 0;
 }
 html[data-mobile="1"] #menu.home .btn-ghost.wide {
   margin-top: 0;
   width: 100%;
   min-height: 40px;
-  padding: 6px 10px;
-  font-size: 14.5px;
-}
-html[data-mobile="1"] #menu.home #btn-menu-controls:has(+ #btn-quit.hidden) {
-  grid-column: 1 / -1;
+  padding: 8px 14px;
+  font-size: 16px;
 }
 html[data-mobile="1"] #menu.home .menu-save {
-  margin-top: 8px;
-  font-size: 12.5px;
+  margin-top: 9px;
+  font-size: 13px;
 }
 html[data-mobile="1"] #menu.home .menu-power {
   margin-top: 4px;
@@ -2786,8 +2792,12 @@ html[data-mobile="1"][data-mob-tier="portrait"] .prep-tips {
   grid-template-columns: 1fr;
 }
 html[data-mobile="1"][data-mob-tier="portrait"] .daily-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html[data-mobile="1"][data-mob-tier="portrait"] #menu.home .home-title {
+  top: calc(14% + var(--safe-top));
+}
 html[data-mobile="1"][data-mob-tier="portrait"] #menu.home .menu-inner {
   width: min(460px, calc(100% - 32px));
-  top: calc(220px + var(--safe-top));
+  top: calc(54% + var(--safe-top) * 0.25);
+  max-height: calc(var(--lh, 1280) * 1px - 260px - var(--safe-top) - var(--safe-bottom));
 }
 
